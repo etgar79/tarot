@@ -71,6 +71,7 @@ export function particles(canvas, el) {
 export function tilt(el) {
   if (RM) return;
   const on = e => {
+    if (el.classList.contains('looking')) return;
     const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
     el.style.transform = `rotateY(${x * 18}deg) rotateX(${-y * 14}deg)`;
   };

@@ -3,7 +3,8 @@ import { SPREADS } from './spreads.js';
 import { interpret, byId, coreMeaning } from './engine.js';
 import * as A from './astro.js';
 import { sky, particles, tilt } from './fx.js';
-import { WORKER_URL } from './config.js';
+import { LOOK } from './look.js';
+import { WORKER_URL, ETGAR_EMAIL, ETGAR_WHATSAPP } from './config.js';
 import { LESSONS, Q, MAJ_INTRO } from './lessons.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -76,7 +77,7 @@ function lesson(id) {
   if (l.text2) body += `<details class="panel" style="margin:14px 0"><summary>גרסה נוספת של השיעור (שיעורי חנה)</summary><div class="text" style="margin-top:10px">${para(l.text2)}</div></details>`;
   if (l.knights) body += `<details class="panel" style="margin:14px 0"><summary>האבירים: האנרגיה הנקייה של כל יסוד</summary><div class="text" style="margin-top:10px">${para(COURSE.knightsIntro)}</div></details>`;
   const cards = l.cards.map(c => byId[c]);
-  body += `<h2 style="margin-top:28px">הקלפים בשיעור</h2><div class="cardrow">${cards.map(c => `<a class="mini ${seen.has(c.id) ? 'seen' : ''}" href="#card-${c.id}"><div class="frame"><img src="${c.img}" alt="${esc(c.name)}" loading="lazy"></div><span>${esc(c.name)}</span></a>`).join('')}</div>`;
+  body += `<h2 style="margin-top:28px">הקלפים בשיעור</h2><div class="cardrow">${cards.map(c => `<a class="mini ${seen.has(c.id) ? 'seen' : ''}" href="#card-${c.id}"><div class="frame"><img src="${c.img}" alt="${esc(c.name)}" loading="lazy"></div><span>${LOOK[c.id] ? '<i class="eye" title="יש הסתכלות מודרכת">👁</i> ' : ''}${esc(c.name)}</span></a>`).join('')}</div>`;
   if (l.numerology) body += `<details class="panel" style="margin:14px 0"><summary><b>נומרולוגיה: המספרים 1–10</b> (מהשיעור הראשון, עוזר לקרוא את מספרי הקלפים)</summary>${Object.entries(COURSE.numerology).map(([n, t]) => `<div style="margin:12px 0;display:grid;grid-template-columns:54px minmax(0,1fr);gap:14px;align-items:start"><div style="font:400 46px/1 Bellefair,serif;color:var(--gold);text-align:center">${n}</div><div class="text">${para(t)}</div></div>`).join('')}${COURSE.numNotes.map(t => `<p class="ins">${esc(t)}</p>`).join('')}</details>`;
   if (l.q !== 'basics') body += qPanel(l.q);
   if (l.spread) body += spreadPanel(l.spread);
@@ -114,7 +115,7 @@ function cardPage(id, tab = 'lesson', ctx = null) {
       (c.arc === 'minor' && c.num >= 11 && c.num !== 12 ? `<p class="note">המיפוי מלך = יוזם, מלכה = קבוע, נסיך = משתנה הוא המיפוי שנלמד בקורס.</p>` : '');
   } else content = `<div class="text">${para(numText(c))}</div>`;
   return `<div class="cardpage">
-    <div class="stage"><div class="fxwrap"><canvas id="fx"></canvas></div><div class="tcard ${c.arc === 'major' ? 'major' : ''}" id="tc"><img src="${c.img}" alt="${esc(c.name)}"><div class="shine"></div></div></div>
+    <div class="stage"><div class="fxwrap"><canvas id="fx"></canvas></div><div class="tcard ${c.arc === 'major' ? 'major' : ''}" id="tc"><img src="${c.img}" alt="${esc(c.name)}"><div class="shine"></div>${LOOK[id] ? '<div class="spot" id="spot"></div>' : ''}</div>${LOOK[id] ? `<div class="lookbar" id="lookbar" aria-live="polite"><button class="btn solid lookgo" id="lookgo" data-look="${id}">👁 מסתכלים על הקלף</button><p class="note">${LOOK[id].length - 1} פרטים בתמונה, אחד אחרי השני</p></div>` : ''}</div>
     <div class="fadein">
       <p class="mute">${L ? (L.single ? `<a href="#course">שיעור ${li + 1} מתוך ${LESSONS.length}</a> · ארקנה גבוהה` : `<a href="#lesson-${L.id}">${esc(L.title)}</a>`) : ''}</p>
       <h1>${esc(c.name)}</h1><p class="mute" style="margin-top:-8px">${esc(c.en)}</p>
@@ -182,7 +183,7 @@ function reading() {
       <div class="grid2" style="gap:10px"><div><label for="pd">תאריך לידה</label><input id="pd" type="date" value="${esc(profileInput().date)}"></div><div><label for="pt">שעה (לא חובה)</label><input id="pt" type="time" value="${esc(profileInput().time)}"></div></div>
       <label for="pc">מקום לידה</label><select id="pc">${A.CITIES.map(c => `<option ${c[0] === profileInput().city ? 'selected' : ''}>${c[0]}</option>`).join('')}</select>
       ${P ? `<p class="note" style="margin-top:10px">שמש ב${P.sunSign.he} ${P.sunSign.glyph} · ירח ב${P.moonSign.he}${P.ascSign ? ` · אופק ${P.ascSign.he}` : ''} · מספר גורל ${P.lifePath} · קלף המזל: ${byId[P.sunSign.royal].name}</p>` : ''}
-      <div class="row" style="margin-top:12px"><button class="btn solid" id="go" ${filled ? '' : 'disabled'}>פענח לפי הלימוד</button><button class="btn" id="ai" ${filled ? '' : 'disabled'}>פיענוח עמוק (AI)</button></div>
+      <div class="row" style="margin-top:12px"><button class="btn solid" id="go" ${filled ? '' : 'disabled'}>פענח לפי הלימוד</button><button class="btn" id="ai" ${filled ? '' : 'disabled'}>פיענוח עמוק (AI)</button><button class="btn" id="askme" ${filled ? '' : 'disabled'}>✉ לבקש את דעתו של אתגר</button></div>
     </aside>
   </div>
   <div id="out" class="out"></div>`;
@@ -195,8 +196,35 @@ function renderInterpretation() {
   $('#out').innerHTML = `<div class="panel fadein" style="margin-top:22px"><h2>הפיענוח</h2><p class="ins"><b>תמונה כללית</b>${esc(r.summary)}</p>
    <h3>מה הלימוד אומר על הפתיחה</h3>${r.insights.map(i => `<div class="ins"><b>${esc(i.t)}</b>${esc(i.d)}</div>`).join('')}
    <h3>קלף אחר קלף</h3>${r.per.map(p => `<div class="pcard"><a href="#card-${p.card.id}"><img src="${p.card.img}" alt=""></a><div><b>${p.pos.n}. ${esc(p.pos.name)}</b> · <a href="#card-${p.card.id}">${esc(p.card.name)}</a><br><span class="mute">${esc(p.pos.desc || '')}</span><p style="margin:6px 0 0">${esc(p.main)}</p>${p.core ? `<p class="note">מהשיעור: "${esc(p.core)}"</p>` : (p.card.lessons.length ? '' : `<p class="note">תוכן משלים: ${esc((p.card.extra || '').split(/(?<=\.)\s/).slice(-2).join(' '))}</p>`)}${p.note ? `<p class="note">${esc(p.note)}</p>` : ''}</div></div>`).join('')}
-   <p class="note" style="margin-top:14px">כמו שנאמר בשיעור הראשון: הקלפים מספרים את העתיד עד הרמה שתת-המודע שלנו מחובר אליה. הם כלי להתבוננות, לא גזר דין.</p></div><div id="aiout"></div>`;
+   <p class="note" style="margin-top:14px">כמו שנאמר בשיעור הראשון: הקלפים מספרים את העתיד עד הרמה שתת-המודע שלנו מחובר אליה. הם כלי להתבוננות, לא גזר דין.</p></div><div class="panel askpanel fadein" style="margin-top:16px"><h3>רוצה עין אנושית על הפריסה?</h3><p>אפשר לשלוח את השאלה והקלפים לאתגר ולקבל את הדעה שלו על הפתיחה.</p><button class="btn solid" id="askme2">✉ לבקש את דעתו של אתגר</button></div><div id="aiout"></div>`;
   $('#out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+
+function spreadText(note, name) {
+  const s = currentSpread(), P = getProfile();
+  const lines = [`שלום אתגר, אשמח לדעתך על הפריסה.`, '', `השאלה: ${state.question || '(לא נכתבה שאלה)'}`, `הפריסה: ${s.name}`, ''];
+  s.positions.forEach(p => { const id = state.placed[p.n]; if (id) lines.push(`${p.n}. ${p.name}: ${byId[id].name}`); });
+  if (P) lines.push('', `מזל שמש ${P.sunSign.he}, ירח ${P.moonSign.he}${P.ascSign ? `, אופק ${P.ascSign.he}` : ''} · מספר גורל ${P.lifePath}`);
+  if (note) lines.push('', note);
+  if (name) lines.push('', name);
+  return lines.join('\n');
+}
+function askEtgar() {
+  const filled = currentSpread().positions.some(p => state.placed[p.n]);
+  if (!filled) return;
+  state.question = $('#qq')?.value || state.question;
+  openModal(`<h3>לבקש את דעתו של אתגר</h3><p class="note">השאלה והקלפים כבר בפנים. אפשר להוסיף כמה מילים על הרקע, ושם כדי שיֵדע למי לענות.</p>
+    <label class="fld">שם<input id="askn" autocomplete="name"></label>
+    <label class="fld">מה עוד חשוב לדעת (לא חובה)<textarea id="askt" rows="3"></textarea></label>
+    <details class="panel" style="margin:10px 0"><summary>מה יישלח</summary><pre class="askpre" id="askpre">${esc(spreadText())}</pre></details>
+    <div class="row">${ETGAR_WHATSAPP ? `<button class="btn solid" data-send="wa">שליחה בוואטסאפ</button>` : ''}<button class="btn ${ETGAR_WHATSAPP ? '' : 'solid'}" data-send="mail">שליחה במייל</button><button class="btn" data-send="copy">העתקה</button><button class="btn ghost" data-close>ביטול</button></div><p class="note" id="askmsg"></p>`);
+}
+function sendEtgar(how) {
+  const txt = spreadText($('#askt')?.value.trim(), $('#askn')?.value.trim());
+  if (how === 'wa') open(`https://wa.me/${ETGAR_WHATSAPP}?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+  else if (how === 'mail') location.href = `mailto:${ETGAR_EMAIL}?subject=${encodeURIComponent('בקשה לדעה על פריסת טארוט')}&body=${encodeURIComponent(txt)}`;
+  else navigator.clipboard?.writeText(txt).then(() => { $('#askmsg').textContent = 'הועתק. אפשר להדביק בכל מקום ולשלוח לאתגר.'; });
 }
 
 async function aiReading() {
@@ -329,12 +357,37 @@ function pickCard(posN) {
   $('#pq').addEventListener('input', e => { const v = e.target.value.trim(); document.querySelectorAll('#pk [data-pick]').forEach(b => { b.hidden = v && !b.dataset.n.includes(v); }); });
 }
 
+
+/* ---------------- guided look ---------------- */
+let lookT = null;
+function lookStep(id, i, auto) {
+  clearTimeout(lookT);
+  const steps = LOOK[id], st = steps[i], tc = $('#tc'), sp = $('#spot'), bar = $('#lookbar');
+  if (!tc || !sp || !bar) return;
+  state.look = { id, i };
+  tc.classList.add('looking'); tc.style.transform = ''; void tc.offsetWidth;
+  const end = st.x == null;
+  sp.classList.toggle('on', !end); tc.classList.toggle('lookend', end);
+  if (!end) { sp.style.setProperty('--x', st.x + '%'); sp.style.setProperty('--y', st.y + '%'); sp.style.setProperty('--rp', (tc.clientWidth * (st.r || 18) / 100) + 'px'); }
+  const n = steps.length;
+  bar.innerHTML = `<div class="lookcap ${end ? 'end' : ''}" key="${i}"><small>${end ? 'המסר של הקלף' : `פרט ${i + 1} מתוך ${n - 1}`}</small><p>${esc(st.t)}</p></div>
+    <div class="lookdots">${steps.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'past' : ''}"></i>`).join('')}</div>
+    <div class="row">${i > 0 ? `<button class="btn" data-lookstep="${i - 1}">→ הקודם</button>` : ''}${end ? `<button class="btn" data-lookstep="0">שוב מההתחלה</button><button class="btn solid" data-lookoff>לקרוא את השיעור ↓</button>` : `<button class="btn solid" data-lookstep="${i + 1}">הבא ←</button><button class="btn ghost" data-lookoff>סגירה</button>`}</div>`;
+  if (auto && !end && !matchMedia('(prefers-reduced-motion: reduce)').matches) lookT = setTimeout(() => lookStep(id, i + 1, true), 6500);
+}
+function lookOff(scroll) {
+  clearTimeout(lookT); const id = state.look?.id; state.look = null;
+  const tc = $('#tc'); tc?.classList.remove('looking', 'lookend'); $('#spot')?.classList.remove('on');
+  const bar = $('#lookbar'); if (bar && id) bar.innerHTML = `<button class="btn solid lookgo" id="lookgo" data-look="${id}">👁 מסתכלים על הקלף</button>`;
+  if (scroll) $('#tabc')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 /* ---------------- router ---------------- */
 let stopFx = null;
 function route() {
   const h = (location.hash || '#home').slice(1);
   const [view, ...rest] = h.split('-'), arg = rest.join('-');
-  stopFx?.(); stopFx = null;
+  stopFx?.(); stopFx = null; clearTimeout(lookT); state.look = null;
   let html;
   if (view === 'course') html = course();
   else if (view === 'lesson') html = lesson(arg);
@@ -357,6 +410,9 @@ function route() {
 
 document.addEventListener('click', e => {
   const aq = e.target.closest('[data-askq]'); if (aq) { state.question = aq.dataset.askq; return; }
+  const ask = e.target.closest('#askme,#askme2,[data-send]'); if (ask) { if (ask.dataset.send) sendEtgar(ask.dataset.send); else askEtgar(); return; }
+  const lk = e.target.closest('[data-look],[data-lookstep],[data-lookoff]');
+  if (lk) { if (lk.dataset.look) lookStep(lk.dataset.look, 0, true); else if (lk.dataset.lookstep) lookStep(state.look.id, +lk.dataset.lookstep, false); else lookOff(lk.textContent.includes('שיעור')); return; }
   const t = e.target.closest('[data-tab],[data-filter],[data-spread],[data-pos],[data-pick],[data-unpick],[data-close],[data-ans],#nextq,#draw,#clear,#go,#ai,#mkwords');
   if (!t) { if (e.target.id === 'modal') closeModal(); return; }
   if (t.dataset.tab) { state.tab = t.dataset.tab; const y = scrollY; route(); scrollTo(0, y); return; }
@@ -403,7 +459,7 @@ document.addEventListener('change', e => {
   }
   if (id === 'photo' && e.target.files[0]) recognize(e.target.files[0]);
 });
-document.addEventListener('input', e => { if (e.target.id === 'qq') { state.question = e.target.value; const c = $('#qcheck'); if (c) c.innerHTML = qcheckHTML(state.question); return; } if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
+document.addEventListener('input', e => { if (e.target.id === 'askt' || e.target.id === 'askn') { const p = $('#askpre'); if (p) p.textContent = spreadText($('#askt').value.trim(), $('#askn').value.trim()); return; } if (e.target.id === 'qq') { state.question = e.target.value; const c = $('#qcheck'); if (c) c.innerHTML = qcheckHTML(state.question); return; } if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 addEventListener('hashchange', () => { state.tab = 'lesson'; route(); scrollTo(0, 0); $('#app').focus({ preventScroll: true }); });
 sky($('#sky'));
