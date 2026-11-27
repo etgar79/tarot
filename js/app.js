@@ -167,7 +167,7 @@ function reading() {
   <div class="rd">
     <div>
       ${s.id === 'words' ? `<div class="panel form" style="margin-bottom:14px"><label for="wq">השאלה (על כל מילה מרכזית יונח קלף, ובסוף תשובה סופית)</label><div class="row"><input id="wq" value="${esc(state.wq || state.question || '')}" placeholder="למשל: האם אצליח בעבודה החדשה" style="flex:1"><button class="btn" id="mkwords">צור מיקומים</button></div></div>` : ''}
-      <div class="board" id="board" style="aspect-ratio:${s.aspect || '16/10'}">${slots}</div>
+      <div class="boardwrap"><div class="board ${many ? 'many' : ''}" id="board" style="aspect-ratio:${s.aspect || '16/10'}">${slots}</div></div>${many ? '<p class="note phone-only">אפשר לגלול את הלוח הצידה</p>' : ''}
       <div class="row" style="margin-top:14px">
         <button class="btn solid" id="draw">ערבב ושלוף</button>
         <label class="btn" for="photo" style="cursor:pointer">העלאת צילום פריסה</label><input id="photo" type="file" accept="image/*" hidden>
