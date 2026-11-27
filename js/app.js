@@ -29,6 +29,7 @@ function home() {
   const done = LESSONS.filter(l => l.cards.every(c => seen.has(c))).length;
   return `<section class="hero fadein">
     <div>
+      <img class="herologo" src="img/logo-full.webp" width="240" height="240" alt="לוגו: יד פורסת קלפי טארוט בקשת">
       <h1>הטארוט כשפת החלום של הנפש</h1>
       <p class="lead">"תפקיד הקורא הוא להיות מתורגמן: לתרגם לאדם השואל את הלא מודע שלו לשפה מודעת." הכול מתחיל בשאלה הנכונה. קורס של 30 שיעורים שנבנה מתוך השיעורים המקוריים.</p>
       <div class="row"><a class="btn solid" href="#lesson-fire">להתחיל: שיעור 1</a><a class="btn" href="#reading">לפרוס קלפים</a></div>
