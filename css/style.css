@@ -156,3 +156,9 @@ main:focus,main:focus-visible{outline:none}
 @media(max-width:900px){.hero{grid-template-columns:1fr;min-height:auto}.journey{grid-template-columns:repeat(2,minmax(0,1fr))}.cardpage{grid-template-columns:1fr}.stage{position:relative;top:0;max-width:300px;margin:0 auto}.rd{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
 @media(max-width:600px){body{font-size:16px}.brand span{display:none}.tabs{margin:0;width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tabs a{padding:8px 10px;font-size:15px}.kw{grid-template-columns:1fr}.quiz{grid-template-columns:1fr}.slot .lbl{display:none}.lesson-head{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.qfocus{border-color:color-mix(in srgb,var(--gold) 55%,var(--line));background:linear-gradient(160deg,#e3b23c14,transparent 60%),color-mix(in srgb,var(--panel) 88%,transparent)}
+.qlist{margin:0 0 12px;padding-inline-start:20px}
+.qlist li{margin:6px 0}
+.qtip{padding:8px 12px;border-radius:10px;margin-top:8px;background:#0003;border-inline-start:3px solid var(--sky);font-size:15px}
+.qtip.warn{border-color:var(--red)}
+.qtip.ok{border-color:var(--earth)}
