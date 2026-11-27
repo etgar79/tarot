@@ -289,9 +289,9 @@ function chart() {
   const I = profileInput(), P = getProfile();
   const wheel = P ? (() => {
     const R = 150, cx = 170, cy = 170, pt = (lon, r) => { const a = (180 - lon + (P.asc ?? 0)) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
-    const segs = A.SIGNS.map((s, i) => { const [x1, y1] = pt(i * 30, R), [x2, y2] = pt(i * 30, R - 34), [tx, ty] = pt(i * 30 + 15, R - 17); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2a565c"/><text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central" fill="${`var(--${s.el})`}" font-size="18">${s.glyph}\uFE0E</text>`; }).join('');
-    const body = [['☉', P.sun, '#e3b23c'], ['☽', P.moon, '#c7c0f0']].concat(P.asc != null ? [['AC', P.asc, '#e2553b']] : []).map(([g, lon, col]) => { const [x, y] = pt(lon, R - 62), [lx, ly] = pt(lon, R - 36); return `<line x1="${cx}" y1="${cy}" x2="${lx}" y2="${ly}" stroke="${col}" stroke-opacity=".35"/><circle cx="${x}" cy="${y}" r="15" fill="#0c2326" stroke="${col}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-size="${g === 'AC' ? 11 : 16}">${g}</text>`; }).join('');
-    return `<svg viewBox="0 0 340 340" role="img" aria-label="מפת לידה"><circle cx="170" cy="170" r="150" fill="none" stroke="#e3b23c" stroke-opacity=".6"/><circle cx="170" cy="170" r="116" fill="none" stroke="#2a565c"/>${segs}${body}</svg>`;
+    const segs = A.SIGNS.map((s, i) => { const [x1, y1] = pt(i * 30, R), [x2, y2] = pt(i * 30, R - 34), [tx, ty] = pt(i * 30 + 15, R - 17); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#f1dcc8"/><text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central" fill="${`var(--${s.el})`}" font-size="18">${s.glyph}\uFE0E</text>`; }).join('');
+    const body = [['☉', P.sun, '#d9581c'], ['☽', P.moon, '#7c5fd0']].concat(P.asc != null ? [['AC', P.asc, '#e2456e']] : []).map(([g, lon, col]) => { const [x, y] = pt(lon, R - 62), [lx, ly] = pt(lon, R - 36); return `<line x1="${cx}" y1="${cy}" x2="${lx}" y2="${ly}" stroke="${col}" stroke-opacity=".35"/><circle cx="${x}" cy="${y}" r="15" fill="#fff" stroke="${col}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-size="${g === 'AC' ? 11 : 16}">${g}</text>`; }).join('');
+    return `<svg viewBox="0 0 340 340" role="img" aria-label="מפת לידה"><circle cx="170" cy="170" r="150" fill="none" stroke="#d9581c" stroke-opacity=".6"/><circle cx="170" cy="170" r="116" fill="none" stroke="#f1dcc8"/>${segs}${body}</svg>`;
   })() : '';
   const card = id => `<a class="mini" href="#card-${id}" style="max-width:110px"><div class="frame"><img src="${byId[id].img}" alt=""></div><span>${esc(byId[id].name)}</span></a>`;
   return `<h1>מפה אישית</h1><p class="mute text">מזל השמש, הירח והאופק, "שלושת המרכיבים הדומיננטיים אצל אדם" (שיעור המלוכה), ומספר הגורל מתאריך הלידה. כל אחד מהם מתחבר לקלף.</p>
@@ -350,7 +350,7 @@ function pickCard(posN) {
   const s = currentSpread(), p = s.positions.find(x => x.n === posN);
   const used = new Set(Object.values(state.placed));
   openModal(`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${p.n}. ${esc(p.name)}</h3><button class="btn" data-close>סגור</button></div><p class="note">${esc(p.desc || '')}</p>
-   <input id="pq" type="search" placeholder="חיפוש קלף" style="width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#0003;font-size:16px">
+   <input id="pq" type="search" placeholder="חיפוש קלף" style="width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-size:16px">
    <div class="pick" id="pk">${CARDS.filter(c => !used.has(c.id) || state.placed[posN] === c.id).map(c => `<button data-pick="${c.id}" data-n="${esc(c.name)}"><img src="${c.img}" alt="" loading="lazy">${esc(c.name)}</button>`).join('')}</div>
    ${state.placed[posN] ? `<button class="btn red" data-unpick="${posN}" style="margin-top:12px">הסר קלף</button>` : ''}`);
   state.pickPos = posN;

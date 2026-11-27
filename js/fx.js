@@ -2,26 +2,26 @@
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function sky(canvas) {
-  const ctx = canvas.getContext('2d');
-  let W, H, stars = [], shooting = null, dpr = Math.min(devicePixelRatio || 1, 2);
+  // Joyful morning air: slow pastel bokeh drifting up, plus little golden sparkles that twinkle.
+  const ctx = canvas.getContext('2d'), COLS = ['255,170,120', '255,140,170', '140,200,230', '170,150,240', '250,200,90', '130,210,180'];
+  let W, H, dots = [], sparks = [], dpr = Math.min(devicePixelRatio || 1, 2);
   const resize = () => {
     W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    stars = Array.from({ length: Math.round(W * H / 5200) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.3 + .2, p: Math.random() * 6.28, s: .4 + Math.random() * 1.2 }));
+    dots = Array.from({ length: Math.round(W * H / 38000) + 8 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 6 + Math.random() * 26, c: COLS[Math.floor(Math.random() * COLS.length)], p: Math.random() * 6.28, v: .08 + Math.random() * .22 }));
+    sparks = Array.from({ length: Math.round(W * H / 30000) + 6 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 2 + Math.random() * 4, p: Math.random() * 6.28, s: .5 + Math.random() }));
   };
   const skyRO = new ResizeObserver(resize); skyRO.observe(canvas); resize();
   const tick = t => {
     ctx.clearRect(0, 0, W, H);
-    for (const s of stars) {
-      const a = .35 + .45 * Math.sin(s.p + t / 1000 * s.s);
-      ctx.fillStyle = `rgba(243,234,214,${a})`; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.28); ctx.fill();
+    for (const d of dots) {
+      d.y -= d.v; d.x += Math.sin(t / 3000 + d.p) * .15; if (d.y < -40) { d.y = H + 40; d.x = Math.random() * W; }
+      const a = .16 + .1 * Math.sin(t / 1800 + d.p), g = ctx.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r);
+      g.addColorStop(0, `rgba(${d.c},${a})`); g.addColorStop(1, `rgba(${d.c},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 6.28); ctx.fill();
     }
-    if (!shooting && Math.random() < .002) shooting = { x: Math.random() * W, y: Math.random() * H * .4, l: 0 };
-    if (shooting) {
-      shooting.l += 9; const { x, y, l } = shooting;
-      const g = ctx.createLinearGradient(x - l, y + l * .4, x, y);
-      g.addColorStop(0, 'rgba(227,178,60,0)'); g.addColorStop(1, 'rgba(227,178,60,.9)');
-      ctx.strokeStyle = g; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x - l, y + l * .4); ctx.lineTo(x, y); ctx.stroke();
-      shooting.x -= 6; shooting.y += 2.4; if (l > 160) shooting = null;
+    for (const s of sparks) {
+      const tw = Math.max(0, Math.sin(s.p + t / 1000 * s.s)), r = s.r * tw; if (r < .3) continue;
+      ctx.fillStyle = `rgba(232,150,20,${.55 * tw})`; ctx.beginPath();
+      ctx.moveTo(s.x, s.y - r * 2); ctx.quadraticCurveTo(s.x, s.y, s.x + r * 2, s.y); ctx.quadraticCurveTo(s.x, s.y, s.x, s.y + r * 2); ctx.quadraticCurveTo(s.x, s.y, s.x - r * 2, s.y); ctx.quadraticCurveTo(s.x, s.y, s.x, s.y - r * 2); ctx.fill();
     }
     if (!RM) requestAnimationFrame(tick);
   };
@@ -30,10 +30,10 @@ export function sky(canvas) {
 
 const EL = {
   fire: { c: ['#ffb347', '#ef7d3a', '#e2553b'], up: true, n: 46 },
-  water: { c: ['#8fdcf5', '#4fb3d9', '#d8f4ff'], up: true, n: 34, bubble: true },
-  air: { c: ['#ffffff', '#c7c0f0', '#8ec5e8'], side: true, n: 30 },
+  water: { c: ['#3fb6e0', '#1a8fc4', '#7fd3ef'], up: true, n: 34, bubble: true },
+  air: { c: ['#7c5fd0', '#a993ee', '#3fa9d6'], side: true, n: 30 },
   earth: { c: ['#a8d88f', '#7fbf6a', '#e3b23c'], down: true, n: 30, leaf: true },
-  spirit: { c: ['#ffe9a8', '#e3b23c', '#ffffff'], sparkle: true, n: 50 },
+  spirit: { c: ['#f6b42a', '#e2456e', '#d9581c'], sparkle: true, n: 50 },
 };
 
 export function particles(canvas, el) {
