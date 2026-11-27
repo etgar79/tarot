@@ -106,7 +106,7 @@ const MQ = {
 const MSPREAD = { m03: 'shem', m07: 'horseshoe', m09: 'words', m11: 'gypsy', m14: 'star', m17: 'star', m21: 'p21' };
 
 export const LESSONS = [
-  { id: 'fire', title: 'אש · המוטות', sub: 'אס עד עשר · פריסת שאלה · דגשים לבחירת השאלה', text: COURSE.suitIntro.w, pre: COURSE.intro, preTitle: 'פתיחת הקורס: קריאה טיפולית', numerology: true, cards: ids('w', 1, 10), el: 'fire', q: 'basics', spread: 'shem', src: true },
+  { id: 'fire', title: 'אש · המוטות', sub: 'אס עד עשר · פריסת שאלה · דגשים לבחירת השאלה', text: COURSE.suitIntro.w, pre: COURSE.intro, preTitle: 'פתיחת הקורס', numerology: true, cards: ids('w', 1, 10), el: 'fire', q: 'basics', spread: 'shem', src: true },
   { id: 'water', title: 'מים · הגביעים', sub: 'אס עד עשר · שאלות של רגש וקשר', text: COURSE.suitIntro.c, text2: COURSE.suitIntro2007.c, cards: ids('c', 1, 10), el: 'water', q: 'emotion', spread: 'shem', src: true },
   { id: 'air', title: 'אוויר · החרבות', sub: 'אס עד עשר · פתיחת מילים: כל מילה נחשבת', text: COURSE.suitIntro.s, text2: COURSE.suitIntro2007.s, cards: ids('s', 1, 10), el: 'air', q: 'words', spread: 'words', src: true },
   { id: 'earth', title: 'אדמה · המטבעות', sub: 'אס עד עשר · שאלות מעשיות · פריסת פרסה', text: COURSE.suitIntro.p, cards: ids('p', 1, 10), el: 'earth', q: 'practical', spread: 'horseshoe', src: true },
