@@ -1,0 +1,375 @@
+import { CARDS, COURSE } from './data.js';
+import { SPREADS } from './spreads.js';
+import { interpret, byId, coreMeaning } from './engine.js';
+import * as A from './astro.js';
+import { sky, particles, tilt } from './fx.js';
+import { WORKER_URL } from './config.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const para = t => esc(t).split(/\n{2,}/).map(p => `<p>${p}</p>`).join('');
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('tarot:' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('tarot:' + k, JSON.stringify(v)); } catch { } },
+};
+const seen = new Set(store.get('seen', []));
+const markSeen = id => { seen.add(id); store.set('seen', [...seen]); };
+const ids = (s, a, b) => Array.from({ length: b - a + 1 }, (_, i) => s + String(a + i).padStart(2, '0'));
+const EL_GLYPH = { fire: '🜂', water: '🜄', air: '🜁', earth: '🜃', spirit: '✶' };
+
+const MAJ_INTRO = `הארקנה הגבוהה היא השלב הרביעי והאחרון בקורס: 22 קלפים שמתארים את המסע הרוחני של הנשמה ואת תהליך החניכה שלה בתוך החיים. מה תפקידה של הנשמה, מה היא לומדת ואיך. אלה קלפי הצמיחה, הנשגב והאלוהי שבאדם (שיעור ראשון).
+
+"הארקנה הגבוהה זהו מסעו של השוטה. הוא לומד להבין מי הוא, מאילו חומרים בסיסיים הוא מורכב, מהם הארכיטיפים שמרכיבים אותו: הקיסרים, הכוהנת הגדולה, הקיסר והכהן הגדול. ואז הוא צריך לבחור דרך הנאהבים. והמרכבה זה הגיבור במסע" (שיעור המרכבה).
+
+יונג ראה בתמונות הטארוט ייצוג ציורי של הארכיטיפים. בעקבותיו, חוקרים כמו סאלי ניקולס קוראים את 22 הקלפים כמפה של תהליך האינדיבידואציה: הדרך של האני אל העצמי.`;
+
+const LESSONS = [
+  { id: 'intro', title: 'מבוא: קריאה טיפולית', sub: 'תפקיד הקורא, שפת הסמלים, ההיסטוריה ומבנה הקורס', text: COURSE.intro, cards: ['m00', 'w01', 'c01', 's01', 'p01'], src: true },
+  { id: 'numerology', title: 'נומרולוגיה', sub: 'המספרים 1–10 כפי שנלמדו בשיעור הראשון', numerology: true, cards: ['w01', 'c02', 's03', 'p04', 'w05', 'c06', 's07', 'p08', 'w09', 'c10'], src: true },
+  { id: 'fire', title: 'אש · המוטות', sub: 'אינטואיציה, יצירה ורצון להתקדם', text: COURSE.suitIntro.w, cards: ids('w', 1, 10), el: 'fire', src: true },
+  { id: 'water', title: 'מים · הגביעים', sub: 'חיי הרגש והלא מודע', text: COURSE.suitIntro.c, text2: COURSE.suitIntro2007.c, cards: ids('c', 1, 10), el: 'water', src: true },
+  { id: 'air', title: 'אוויר · החרבות', sub: 'מחשבה, הבנה והסכנה שבניתוק מהרגש', text: COURSE.suitIntro.s, text2: COURSE.suitIntro2007.s, cards: ids('s', 1, 10), el: 'air', src: true },
+  { id: 'earth', title: 'אדמה · המטבעות', sub: 'סדרת המציאות: עבודה, כסף, בריאות, בית', text: COURSE.suitIntro.p, cards: ids('p', 1, 10), el: 'earth', src: true },
+  { id: 'royals-fire', title: 'משפחות המלוכה · מוטות', sub: 'טלה, אריה, קשת: מבנה האישיות דרך המזלות', text: COURSE.royalsIntro, text2: COURSE.royalsIntro2007, cards: ['w14', 'w13', 'w11'], el: 'fire', src: true },
+  { id: 'royals-water', title: 'משפחות המלוכה · גביעים', sub: 'סרטן, עקרב, דגים', cards: ['c14', 'c13', 'c11'], el: 'water', src: true },
+  { id: 'royals-air', title: 'משפחות המלוכה · חרבות', sub: 'מאזניים, דלי, תאומים (תוכן משלים)', cards: ['s14', 's13', 's11'], el: 'air', src: false },
+  { id: 'royals-earth', title: 'משפחות המלוכה · מטבעות', sub: 'גדי, שור, בתולה (תוכן משלים)', cards: ['p14', 'p13', 'p11'], el: 'earth', src: false },
+  { id: 'knights', title: 'האבירים', sub: 'האנרגיה הנקייה של כל יסוד', text: COURSE.knightsIntro, cards: ['w12', 'c12', 's12', 'p12'], src: true },
+  { id: 'major-1', title: 'מסע השוטה א׳: הדמויות הבסיסיות', sub: 'השוטה, הקוסם, הכוהנת, הקיסרית, הקיסר, הכהן, הנאהבים, המרכבה', text: MAJ_INTRO, cards: ids('m', 0, 7), el: 'spirit', src: true },
+  { id: 'major-2', title: 'מסע השוטה ב׳: הדרך פנימה', sub: 'הכוח, הנזיר, גלגל המזל, הצדק, התלוי, המוות, המתינות', cards: ids('m', 8, 14), el: 'spirit', src: true },
+  { id: 'major-3', title: 'מסע השוטה ג׳: הצל והאור', sub: 'השטן, המגדל, הכוכב, הירח, השמש, יום הדין, העולם', cards: ids('m', 15, 21), el: 'spirit', src: true },
+  { id: 'spreads', title: 'פתיחות ופריסות', sub: 'השם המפורש, פתיחת מילים, כוכב, פרסה, צוענית, פתיחה ה-21', spreads: true, cards: [], src: true },
+];
+const lessonOf = id => LESSONS.find(l => !['intro', 'numerology'].includes(l.id) && l.cards.includes(id));
+
+/* ---------------- views ---------------- */
+function home() {
+  const fan = ['m00', 'm01', 'm02', 'm17', 'm19', 'm21', 'm10'];
+  const st = [['🜂🜄🜁🜃', 'שלב 1', '40 קלפי היסודות', 'lesson-fire'], ['♈︎', 'שלב 2', '12 קלפי המלוכה', 'lesson-royals-fire'], ['♞', 'שלב 3', '4 האבירים', 'lesson-knights'], ['✶', 'שלב 4', '22 קלפי הארקנה הגבוהה', 'lesson-major-1'], ['◇', 'פריסות', 'מהשם המפורש ועד ה-21', 'lesson-spreads']];
+  const done = LESSONS.filter(l => l.cards.length && l.cards.every(c => seen.has(c))).length;
+  return `<section class="hero fadein">
+    <div>
+      <h1>הטארוט כשפת החלום של הנפש</h1>
+      <p class="lead">"תפקיד הקורא הוא להיות מתורגמן: לתרגם לאדם השואל את הלא מודע שלו לשפה מודעת." קורס אינטראקטיבי שנבנה מתוך השיעורים המקוריים, עם ארכיטיפים לפי יונג, אסטרולוגיה, נומרולוגיה וחדר פריסות שיודע לפענח.</p>
+      <div class="row"><a class="btn solid" href="#lesson-intro">להתחיל את הקורס</a><a class="btn" href="#reading">לפרוס קלפים</a></div>
+      <p class="note" style="margin-top:14px">${done} מתוך ${LESSONS.length - 1} שיעורים הושלמו · ${seen.size} מתוך 78 קלפים נלמדו</p>
+    </div>
+    <div class="fan" aria-hidden="true">${fan.map((id, i) => { const a = (i - 3) * 11; return `<div class="c" style="--a:${a}deg;--a2:${a * 1.35}deg;z-index:${10 - Math.abs(i - 3)}"><img src="cards/${id}.webp" alt=""></div>`; }).join('')}</div>
+  </section>
+  <h2 style="margin-top:20px">המסע בארבעה שלבים</h2>
+  <p class="mute text">"סך הכול יש 78 קלפים ואנו נלמד אותם בשלבים." הסדר הוא סדר השיעורים במיילים: קודם היום-יום, אחר כך האישיות, האנרגיה, ובסוף מסע הנשמה.</p>
+  <div class="journey">${st.map(([g, a, b, h]) => `<a class="station" href="#${h}"><div class="glyph">${g}</div><b>${a}</b><small>${b}</small></a>`).join('')}</div>`;
+}
+
+function course() {
+  const total = 78, pct = Math.round(seen.size / total * 100);
+  return `<h1>הקורס</h1><p class="mute text">15 שיעורים לפי סדר הלימוד המקורי. שיעורים שהתוכן שלהם לא נמצא במיילים מסומנים כ"תוכן משלים".</p>
+  <div class="prog" title="${pct}%"><i style="width:${pct}%"></i></div>
+  <div class="lessons">${LESSONS.map((l, i) => {
+    const done = l.cards.length && l.cards.every(c => seen.has(c));
+    return `<a class="lesson fadein" style="animation-delay:${i * 40}ms" href="#lesson-${l.id}"><span class="no">${i + 1}</span><b>${esc(l.title)}</b><span class="mute" style="font-size:15px">${esc(l.sub)}</span>${done ? '<span class="done">✓ הושלם</span>' : ''}<span class="strip">${l.cards.slice(0, 7).map(c => `<img src="cards/${c}.webp" alt="" loading="lazy">`).join('')}</span></a>`;
+  }).join('')}</div>`;
+}
+
+function lesson(id) {
+  const i = LESSONS.findIndex(l => l.id === id), l = LESSONS[i];
+  if (!l) return notFound();
+  const prev = LESSONS[i - 1], next = LESSONS[i + 1];
+  let body = '';
+  if (l.text) body += `<div class="text">${para(l.text)}</div>`;
+  if (l.text2) body += `<details class="panel" style="margin:14px 0"><summary>גרסה נוספת של השיעור (שיעורי חנה)</summary><div class="text" style="margin-top:10px">${para(l.text2)}</div></details>`;
+  if (l.numerology) body += Object.entries(COURSE.numerology).map(([n, t]) => `<div class="panel fadein" style="margin:12px 0;display:grid;grid-template-columns:64px minmax(0,1fr);gap:16px;align-items:start"><div style="font:400 54px/1 Bellefair,serif;color:var(--gold);text-align:center">${n}</div><div class="text">${para(t)}</div></div>`).join('') + COURSE.numNotes.map(t => `<p class="ins">${esc(t)}</p>`).join('');
+  if (l.spreads) body += SPREADS.map(s => `<div class="panel fadein" style="margin:14px 0"><h3>${esc(s.name)}</h3><p class="mute" style="font-size:15px">${esc(s.source)}</p><p>${esc(s.about)}</p><ol>${s.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${s.positions.length && s.positions.length < 10 ? `<ol>${s.positions.map(p => `<li><b>${esc(p.name)}</b>: ${esc(p.desc || '')}</li>`).join('')}</ol>` : ''}<a class="btn" href="#reading-${s.id}">לפרוס עכשיו</a></div>`).join('');
+  const cards = l.cards.map(c => byId[c]);
+  return `<div class="lesson-head"><div><p class="mute">שיעור ${i + 1} מתוך ${LESSONS.length}${l.src ? '' : ' · <span class="chip sup">תוכן משלים</span>'}</p><h1>${esc(l.title)}</h1><p class="mute">${esc(l.sub)}</p></div>${cards.length > 1 ? `<a class="btn" href="#quiz-${l.id}">תרגול: זיהוי קלפים</a>` : ''}</div>
+  ${body}
+  ${cards.length ? `<h2 style="margin-top:28px">הקלפים בשיעור</h2><div class="cardrow">${cards.map(c => `<a class="mini ${seen.has(c.id) ? 'seen' : ''}" href="#card-${c.id}"><div class="frame"><img src="${c.img}" alt="${esc(c.name)}" loading="lazy"></div><span>${esc(c.name)}</span></a>`).join('')}</div>` : ''}
+  <div class="pager">${prev ? `<a class="btn" href="#lesson-${prev.id}">→ ${esc(prev.title)}</a>` : '<span></span>'}${next ? `<a class="btn solid" href="#lesson-${next.id}">${esc(next.title)} ←</a>` : ''}</div>`;
+}
+
+function numText(c) {
+  let n = c.arc === 'major' ? c.num : c.num;
+  if (c.arc === 'minor' && n > 10) return '';
+  if (c.arc === 'major') { while (n > 10) n = String(n).split('').reduce((a, b) => a + +b, 0); if (n === 0) return 'השוטה הוא אפס: הפוטנציאל לפני כל מספר. הוא נמצא מחוץ לסדר וגם בתוך כל שלב בו.'; }
+  return `<b>מספר ${n}${c.arc === 'major' && c.num !== n ? ` (${c.num} → ${n})` : ''}</b>\n\n` + (COURSE.numerology[n] || '');
+}
+
+function cardPage(id, tab = 'lesson') {
+  const c = byId[id]; if (!c) return notFound();
+  markSeen(id);
+  const L = lessonOf(id), list = L ? L.cards : CARDS.map(x => x.id), k = list.indexOf(id);
+  const prev = list[k - 1], next = list[k + 1];
+  const suit = c.suit ? COURSE.suits[c.suit] : null;
+  const tabs = [['lesson', 'מהשיעור'], ['jung', 'יונג וארכיטיפים'], ['astro', 'אסטרולוגיה'], ['num', 'נומרולוגיה']].filter(t => t[0] !== 'num' || numText(c));
+  let content = '';
+  if (tab === 'lesson') {
+    content = c.lessons.length ? c.lessons.map((l, i) => `${c.lessons.length > 1 ? `<h3 style="margin-top:${i ? 26 : 0}px"><span class="chip src">${esc(l.src)}</span></h3>` : `<p><span class="chip src">${esc(l.src)}</span></p>`}<div class="text">${para(l.text)}</div>`).join('')
+      : `<p><span class="chip sup">תוכן משלים · השיעור על הקלף הזה לא נמצא במיילים</span></p><div class="text">${para(c.extra)}</div>`;
+  } else if (tab === 'jung') {
+    content = `<div class="text">${para(c.jung)}</div>` + (suit ? `<p class="ins"><b>פונקציית ${esc(suit.jung)} (יונג) · יסוד ה${esc(suit.el)}</b>בשיעור הראשון: "גם אצל יונג יש חלוקת האדם ל-4 טיפוסים שונים: אינטואיטיבי, רגשי, שכלי, פיסי". כל סדרה בטארוט מקבילה לאחד מהם.</p>` : `<p class="ins"><b>מסע האינדיבידואציה</b>קלף ${c.num} מתוך 22 תחנות במסע של השוטה, מהאפס אל העולם.</p>`) + `<p class="note">לשאלת התבוננות (דמיון פעיל, בשיטת יונג): הסתכל/י על הקלף דקה בשקט. איזו דמות בו מושכת אותך? מה היא הייתה אומרת לך אילו דיברה?</p>`;
+  } else if (tab === 'astro') {
+    const sg = A.SIGNS.find(s => s.royal === c.id);
+    content = `<div class="stat"><div><small>שיוך אסטרולוגי</small><b style="font-size:22px">${esc(c.astro)}</b></div>${suit ? `<div><small>מזלות היסוד</small><b style="font-size:22px">${esc(suit.signs)}</b></div>` : ''}</div>` +
+      (sg ? `<p class="ins"><b>קלף מזל ${sg.he} ${sg.glyph}</b>לפי השיעור, "קלף המזל מרמז על אדם באותו מזל שקרוב אלינו". בפתיחה ה-21 מוציאים את קלף המזל של השואל ומניחים אותו לפני הפריסה.</p>` : '') +
+      (c.arc === 'minor' && c.num <= 10 && c.num > 1 ? `<p class="note">השיוך לדקאנים (עשרה מעלות במזל) הוא לפי מסדר השחר המוזהב, שבו היו חברים גם וייט וגם פמלה קולמן סמית', יוצרי החפיסה.</p>` : '') +
+      (c.arc === 'minor' && c.num >= 11 && c.num !== 12 ? `<p class="note">המיפוי מלך = יוזם, מלכה = קבוע, נסיך = משתנה הוא המיפוי שנלמד בקורס.</p>` : '');
+  } else content = `<div class="text">${para(numText(c))}</div>`;
+  return `<div class="cardpage">
+    <div class="stage"><div class="fxwrap"><canvas id="fx"></canvas></div><div class="tcard ${c.arc === 'major' ? 'major' : ''}" id="tc"><img src="${c.img}" alt="${esc(c.name)}"><div class="shine"></div></div></div>
+    <div class="fadein">
+      <p class="mute">${L ? `<a href="#lesson-${L.id}">${esc(L.title)}</a>` : ''}</p>
+      <h1>${esc(c.name)}</h1><p class="mute" style="margin-top:-8px">${esc(c.en)}</p>
+      <div class="meta"><span class="chip ${c.el}">${EL_GLYPH[c.el]} ${c.arc === 'major' ? 'ארקנה גבוהה' : 'יסוד ה' + esc(suit.el)}</span><span class="chip">${esc(c.astro)}</span>${c.lessons.length ? `<span class="chip src">מהשיעורים</span>` : `<span class="chip sup">תוכן משלים</span>`}</div>
+      <div class="kw"><div><b>האור · מילות מפתח</b>${esc(c.kw)}</div><div><b>הצל · ממה להיזהר</b>${esc(c.shadow)}</div></div>
+      <div class="ttabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div id="tabc">${content}</div>
+      <div class="pager">${prev ? `<a class="btn" href="#card-${prev}">→ ${esc(byId[prev].name)}</a>` : '<span></span>'}${next ? `<a class="btn solid" href="#card-${next}">${esc(byId[next].name)} ←</a>` : (L ? `<a class="btn solid" href="#lesson-${L.id}">חזרה לשיעור</a>` : '')}</div>
+    </div></div>`;
+}
+
+function gallery() {
+  const f = state.filter || 'all', q = (state.q || '').trim();
+  const groups = [['all', 'הכול'], ['major', 'ארקנה גבוהה'], ['w', 'מוטות'], ['c', 'גביעים'], ['s', 'חרבות'], ['p', 'מטבעות'], ['royal', 'מלוכה ואבירים']];
+  const list = CARDS.filter(c => (f === 'all' || (f === 'major' ? c.arc === 'major' : f === 'royal' ? c.num > 10 && c.arc === 'minor' : c.suit === f)) && (!q || (c.name + c.kw + c.en).includes(q)));
+  return `<h1>78 הקלפים</h1><div class="filters">${groups.map(([k, t]) => `<button data-filter="${k}" class="${k === f ? 'on' : ''}">${t}</button>`).join('')}<input id="q" type="search" placeholder="חיפוש: שם או מילת מפתח" value="${esc(q)}" aria-label="חיפוש קלף"></div>
+  <div class="cardrow">${list.map(c => `<a class="mini ${seen.has(c.id) ? 'seen' : ''}" href="#card-${c.id}"><div class="frame"><img src="${c.img}" alt="${esc(c.name)}" loading="lazy"></div><span>${esc(c.name)}</span></a>`).join('') || '<p class="mute">לא נמצאו קלפים</p>'}</div>`;
+}
+
+/* ---------------- reading ---------------- */
+const state = { spread: 'shem', placed: {}, q: '', filter: 'all', words: [] };
+function currentSpread() {
+  const s = SPREADS.find(x => x.id === state.spread) || SPREADS[0];
+  if (s.id !== 'words') return s;
+  const w = state.words.length ? state.words : ['האם', 'מילה', 'נושא'];
+  const pos = [...w.slice(0, 6).map((t, i) => ({ n: i + 1, name: t, kind: i === 0 ? 'word' : 'word', desc: i === 0 ? 'מילת השאלה: מאיזה מקום נשאלת השאלה' : `המילה "${t}" בשאלה` })), { n: w.slice(0, 6).length + 1, name: 'תשובה סופית', kind: 'final', desc: 'התשובה הסופית' }];
+  const cols = pos.length;
+  pos.forEach((p, i) => { p.x = 92 - i * (84 / Math.max(1, cols - 1)); p.y = 48; });
+  return { ...s, positions: pos, cards: pos.length };
+}
+const profileInput = () => store.get('profile', { name: '', date: '', time: '', city: 'תל אביב' });
+const getProfile = () => { try { return A.profile(profileInput()); } catch { return null; } };
+
+function reading() {
+  const s = currentSpread(), P = getProfile();
+  const many = s.positions.length > 10, w = s.w || 11;
+  const sigId = s.significator && P?.sunSign ? P.sunSign.royal : null;
+  const slots = s.positions.map(p => {
+    const id = state.placed[p.n]; const c = id && byId[id];
+    return `<button class="slot ${c ? 'filled' : ''}" style="left:${p.x}%;top:${p.y}%;--w:${w}%" data-pos="${p.n}" title="${esc(p.name)}${p.desc ? ': ' + esc(p.desc) : ''}"><span class="fc"><span class="back"></span><span class="face">${c ? `<img src="${c.img}" alt="${esc(c.name)}">` : ''}</span></span><span class="num">${c ? '' : p.n}</span><span class="lbl">${esc(p.name)}</span></button>`;
+  }).join('') + (sigId ? `<div class="slot filled sig" style="left:91%;top:70%;--w:${w}%" title="קלף המזל של השואל"><span class="fc"><span class="back"></span><span class="face"><img src="${byId[sigId].img}" alt=""></span></span><span class="lbl">קלף המזל</span></div>` : '');
+  const filled = s.positions.filter(p => state.placed[p.n]).length;
+  return `<h1>פריסה ופיענוח</h1>
+  <div class="spreads">${SPREADS.map(x => `<button data-spread="${x.id}" class="${x.id === s.id ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div>
+  <div class="rd">
+    <div>
+      ${s.id === 'words' ? `<div class="panel form" style="margin-bottom:14px"><label for="wq">השאלה (על כל מילה מרכזית יונח קלף, ובסוף תשובה סופית)</label><div class="row"><input id="wq" value="${esc(state.wq || '')}" placeholder="למשל: האם אצליח בעבודה החדשה" style="flex:1"><button class="btn" id="mkwords">צור מיקומים</button></div></div>` : ''}
+      <div class="board" id="board" style="aspect-ratio:${s.aspect || '16/10'}">${slots}</div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn solid" id="draw">ערבב ושלוף</button>
+        <label class="btn" for="photo" style="cursor:pointer">העלאת צילום פריסה</label><input id="photo" type="file" accept="image/*" hidden>
+        <button class="btn" id="clear">נקה</button>
+        <span class="note">${filled}/${s.positions.length} קלפים · לחיצה על מקום בוחרת קלף ידנית</span>
+      </div>
+      <p class="note" style="margin-top:10px">${esc(s.about)}</p>
+    </div>
+    <aside class="panel form">
+      <h3>השואל/ת</h3>
+      <label for="pn">שם (לחישוב גימטריה)</label><input id="pn" value="${esc(profileInput().name)}">
+      <div class="grid2" style="gap:10px"><div><label for="pd">תאריך לידה</label><input id="pd" type="date" value="${esc(profileInput().date)}"></div><div><label for="pt">שעה (לא חובה)</label><input id="pt" type="time" value="${esc(profileInput().time)}"></div></div>
+      <label for="pc">מקום לידה</label><select id="pc">${A.CITIES.map(c => `<option ${c[0] === profileInput().city ? 'selected' : ''}>${c[0]}</option>`).join('')}</select>
+      ${P ? `<p class="note" style="margin-top:10px">שמש ב${P.sunSign.he} ${P.sunSign.glyph} · ירח ב${P.moonSign.he}${P.ascSign ? ` · אופק ${P.ascSign.he}` : ''} · מספר גורל ${P.lifePath} · קלף המזל: ${byId[P.sunSign.royal].name}</p>` : ''}
+      <label for="qq">השאלה / הנושא (לא חובה)</label><textarea id="qq">${esc(state.question || '')}</textarea>
+      <div class="row" style="margin-top:12px"><button class="btn solid" id="go" ${filled ? '' : 'disabled'}>פענח לפי הלימוד</button><button class="btn" id="ai" ${filled ? '' : 'disabled'}>פיענוח עמוק (AI)</button></div>
+    </aside>
+  </div>
+  <div id="out" class="out"></div>`;
+}
+
+function renderInterpretation() {
+  const s = currentSpread(), P = getProfile();
+  const placed = s.positions.map(p => ({ pos: p, id: state.placed[p.n] }));
+  const r = interpret(s, placed, { profile: P, question: state.question });
+  $('#out').innerHTML = `<div class="panel fadein" style="margin-top:22px"><h2>הפיענוח</h2><p class="ins"><b>תמונה כללית</b>${esc(r.summary)}</p>
+   <h3>מה הלימוד אומר על הפתיחה</h3>${r.insights.map(i => `<div class="ins"><b>${esc(i.t)}</b>${esc(i.d)}</div>`).join('')}
+   <h3>קלף אחר קלף</h3>${r.per.map(p => `<div class="pcard"><a href="#card-${p.card.id}"><img src="${p.card.img}" alt=""></a><div><b>${p.pos.n}. ${esc(p.pos.name)}</b> · <a href="#card-${p.card.id}">${esc(p.card.name)}</a><br><span class="mute">${esc(p.pos.desc || '')}</span><p style="margin:6px 0 0">${esc(p.main)}</p>${p.core ? `<p class="note">מהשיעור: "${esc(p.core)}"</p>` : (p.card.lessons.length ? '' : `<p class="note">תוכן משלים: ${esc((p.card.extra || '').split(/(?<=\.)\s/).slice(-2).join(' '))}</p>`)}${p.note ? `<p class="note">${esc(p.note)}</p>` : ''}</div></div>`).join('')}
+   <p class="note" style="margin-top:14px">כמו שנאמר בשיעור הראשון: הקלפים מספרים את העתיד עד הרמה שתת-המודע שלנו מחובר אליה. הם כלי להתבוננות, לא גזר דין.</p></div><div id="aiout"></div>`;
+  $('#out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function aiReading() {
+  const s = currentSpread(), P = getProfile();
+  const box = $('#aiout') || (renderInterpretation(), $('#aiout'));
+  if (!WORKER_URL) { box.innerHTML = `<div class="panel" style="margin-top:16px"><h3>פיענוח AI עוד לא מחובר</h3><p class="note">כדי להפעיל פיענוח עמוק וזיהוי קלפים מצילום, צריך להקים את ה-Worker הקטן (התיקייה worker בפרויקט) ולהכניס את הכתובת שלו בקובץ js/config.js. עד אז, הפיענוח לפי הלימוד עובד במלואו.</p></div>`; return; }
+  box.innerHTML = `<div class="panel" style="margin-top:16px"><h3>פיענוח עמוק</h3><p class="note">הקלפים מדברים… ✶</p></div>`;
+  const cards = s.positions.filter(p => state.placed[p.n]).map(p => { const c = byId[state.placed[p.n]]; return { position: p.name, positionMeaning: p.desc || '', card: c.name, en: c.en, keywords: c.kw, shadow: c.shadow, lesson: (c.lessons[0]?.text || c.extra).slice(0, 1600), jung: c.jung, astro: c.astro }; });
+  const rules = interpret(s, s.positions.map(p => ({ pos: p, id: state.placed[p.n] })), { profile: P });
+  try {
+    const res = await fetch(WORKER_URL.replace(/\/$/, '') + '/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ spread: { name: s.name, about: s.about }, cards, question: state.question || '', profile: P ? { sun: P.sunSign.he, moon: P.moonSign.he, asc: P.ascSign?.he, lifePath: P.lifePath, nameNumber: P.nameNumber, personalYear: P.personalYear } : null, insights: rules.insights }) });
+    const j = await res.json(); if (!res.ok) throw new Error(j.error || res.status);
+    box.innerHTML = `<div class="panel fadein" style="margin-top:16px"><h3>פיענוח עמוק</h3><div class="ai text">${para(j.text)}</div><p class="note">נכתב על ידי AI על בסיס חומרי השיעורים. כדאי לקרוא אותו כהצעה להתבוננות.</p></div>`;
+  } catch (e) { box.innerHTML = `<div class="panel" style="margin-top:16px"><p>לא הצלחתי להתחבר לשירות הפיענוח (${esc(e.message)}).</p></div>`; }
+}
+
+async function recognize(file) {
+  if (!WORKER_URL) { openModal(`<h3>זיהוי מצילום</h3><p>זיהוי קלפים מתמונה עובד דרך ה-Worker (פרטים ב-README). עד שיוגדר, אפשר ללחוץ על כל מקום בלוח ולבחור את הקלף.</p><button class="btn" data-close>סגור</button>`); return; }
+  const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(file); });
+  openModal(`<h3>מזהה את הקלפים בתמונה…</h3><p class="note">זה לוקח כמה שניות.</p>`);
+  try {
+    const s = currentSpread();
+    const res = await fetch(WORKER_URL.replace(/\/$/, '') + '/recognize', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: b64, mediaType: file.type || 'image/jpeg', count: s.positions.length, spread: s.name, cards: CARDS.map(c => [c.id, c.en, c.name]) }) });
+    const j = await res.json(); if (!res.ok) throw new Error(j.error || res.status);
+    (j.ids || []).forEach((id, i) => { if (byId[id] && s.positions[i]) state.placed[s.positions[i].n] = id; });
+    closeModal(); route();
+  } catch (e) { openModal(`<p>הזיהוי נכשל (${esc(e.message)}). אפשר לבחור את הקלפים ידנית.</p><button class="btn" data-close>סגור</button>`); }
+}
+
+/* ---------------- personal chart ---------------- */
+function chart() {
+  const I = profileInput(), P = getProfile();
+  const wheel = P ? (() => {
+    const R = 150, cx = 170, cy = 170, pt = (lon, r) => { const a = (180 - lon + (P.asc ?? 0)) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+    const segs = A.SIGNS.map((s, i) => { const [x1, y1] = pt(i * 30, R), [x2, y2] = pt(i * 30, R - 34), [tx, ty] = pt(i * 30 + 15, R - 17); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2a565c"/><text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central" fill="${`var(--${s.el})`}" font-size="18">${s.glyph}\uFE0E</text>`; }).join('');
+    const body = [['☉', P.sun, '#e3b23c'], ['☽', P.moon, '#c7c0f0']].concat(P.asc != null ? [['AC', P.asc, '#e2553b']] : []).map(([g, lon, col]) => { const [x, y] = pt(lon, R - 62), [lx, ly] = pt(lon, R - 36); return `<line x1="${cx}" y1="${cy}" x2="${lx}" y2="${ly}" stroke="${col}" stroke-opacity=".35"/><circle cx="${x}" cy="${y}" r="15" fill="#0c2326" stroke="${col}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-size="${g === 'AC' ? 11 : 16}">${g}</text>`; }).join('');
+    return `<svg viewBox="0 0 340 340" role="img" aria-label="מפת לידה"><circle cx="170" cy="170" r="150" fill="none" stroke="#e3b23c" stroke-opacity=".6"/><circle cx="170" cy="170" r="116" fill="none" stroke="#2a565c"/>${segs}${body}</svg>`;
+  })() : '';
+  const card = id => `<a class="mini" href="#card-${id}" style="max-width:110px"><div class="frame"><img src="${byId[id].img}" alt=""></div><span>${esc(byId[id].name)}</span></a>`;
+  return `<h1>מפה אישית</h1><p class="mute text">מזל השמש, הירח והאופק, "שלושת המרכיבים הדומיננטיים אצל אדם" (שיעור המלוכה), ומספר הגורל מתאריך הלידה. כל אחד מהם מתחבר לקלף.</p>
+  <div class="grid2"><div class="panel form">
+    <label for="cn">שם בעברית</label><input id="cn" value="${esc(I.name)}">
+    <div class="grid2" style="gap:10px"><div><label for="cd">תאריך לידה</label><input id="cd" type="date" value="${esc(I.date)}"></div><div><label for="ct">שעת לידה</label><input id="ct" type="time" value="${esc(I.time)}"></div></div>
+    <label for="cc">מקום לידה</label><select id="cc">${A.CITIES.map(c => `<option ${c[0] === I.city ? 'selected' : ''}>${c[0]}</option>`).join('')}</select>
+    <p class="note" style="margin-top:10px">החישוב נעשה בדפדפן בלבד, והנתונים נשמרים רק אצלך. בלי שעת לידה אין אופק, ומזל הירח עלול לסטות ביום שבו הירח עובר מזל.</p>
+  </div><div class="wheel">${wheel || '<p class="mute" style="text-align:center;padding-top:40%">הכנס/י תאריך לידה</p>'}</div></div>
+  ${P ? `<div class="stat">
+    <div><small>שמש</small><b>${P.sunSign.glyph} ${P.sunSign.he}</b><small>${A.degIn(P.sun)}° · יסוד ${A.EL_HE[P.sunSign.el]} · ${P.sunSign.q}</small></div>
+    <div><small>ירח</small><b>${P.moonSign.glyph} ${P.moonSign.he}</b><small>${A.degIn(P.moon)}° · הרובד הרגשי</small></div>
+    ${P.ascSign ? `<div><small>אופק (צומח)</small><b>${P.ascSign.glyph} ${P.ascSign.he}</b><small>${A.degIn(P.asc)}° · איך אני נפגש/ת בעולם</small></div>` : ''}
+    <div><small>מספר הגורל</small><b>${P.lifePath}</b><small>סכום תאריך הלידה</small></div>
+    ${P.nameNumber ? `<div><small>מספר השם (גימטריה)</small><b>${P.nameNumber}</b><small>${P.gematria} → ${P.nameNumber}</small></div>` : ''}
+    <div><small>שנה אישית ${new Date().getFullYear()}</small><b>${P.personalYear}</b></div>
+  </div>
+  <h2>הקלפים שלך</h2><div class="row" style="align-items:flex-start;gap:18px">${card(P.sunSign.royal)}${card(P.moonSign.royal)}${P.ascSign ? card(P.ascSign.royal) : ''}${card('m' + String(P.birthCard).padStart(2, '0'))}</div>
+  <p class="note">מימין לשמאל: קלף המלוכה של מזל השמש, של מזל הירח${P.ascSign ? ', של האופק' : ''}, וקלף הלידה מהארקנה הגבוהה (סכום יום, חודש ושנה עד 22).</p>
+  <div class="panel" style="margin-top:16px"><h3>מספר הגורל ${P.lifePath} בנומרולוגיה של הקורס</h3><div class="text">${para(COURSE.numerology[P.lifePath > 10 ? A.reduce(P.lifePath, false) : P.lifePath] || '')}</div>${P.lifePath === 11 || P.lifePath === 22 ? '<p class="note">11 ו-22 נחשבים "מספרי מאסטר" בנומרולוגיה המודרנית. בקורס הם מצטמצמים ל-2 ול-4.</p>' : ''}</div>` : ''}`;
+}
+
+function about() {
+  return `<h1>אודות הקורס</h1><div class="grid2"><div class="text">
+  <p>האתר בנוי מתוך שיעורי הקורס לקריאה טיפולית בקלפי טארוט, כפי שנשלחו במיילים בשנים 2007–2009. סדר הלימוד הוא הסדר המקורי: 40 קלפי היסודות, 12 קלפי המלוכה דרך המזלות, ארבעת האבירים, 22 קלפי הארקנה הגבוהה, ולבסוף הפתיחות.</p>
+  <p>כל קלף מסומן: <span class="chip src">מהשיעורים</span> כשהטקסט לקוח מהשיעור, ו<span class="chip sup">תוכן משלים</span> כשהשיעור לא נמצא במיילים והטקסט נכתב מחדש ברוח הלימוד. 57 מתוך 78 הקלפים מבוססים על השיעורים עצמם.</p>
+  <p>לכל קלף נוספה שכבת העשרה: הארכיטיפ לפי קרל גוסטב יונג (בעקבות "Jung and Tarot" של סאלי ניקולס), השיוך האסטרולוגי לפי מסדר השחר המוזהב, והנומרולוגיה כפי שנלמדה בשיעור הראשון.</p>
+  <h3>איך עובד הפיענוח</h3><p>הפיענוח "לפי הלימוד" רץ בדפדפן ומיישם את כללי הקריאה מהשיעורים: כמה ארקנה גבוהה יש, איזה יסוד דומיננטי או חסר, מספרים חוזרים, קלפי מלוכה, אס במקום של "ממה להיזהר", קלף המזל של השואל ועוד. הפיענוח העמוק (AI) וזיהוי הקלפים מצילום עובדים דרך Worker קטן שמחזיק את מפתח ה-API.</p>
+  </div><div class="panel"><h3>מקורות וקרדיט</h3><ul>
+   <li>חומרי השיעורים: קורס הקריאה הטיפולית בטארוט (2007–2009), סיכומי שיעורים שנשלחו לקבוצה.</li>
+   <li>איורי הקלפים: Rider־Waite־Smith, פמלה קולמן סמית' וא"א וייט, 1909. נחלת הכלל.</li>
+   <li>Sallie Nichols, Jung and Tarot: An Archetypal Journey (1980).</li>
+   <li>שיוכים אסטרולוגיים: Hermetic Order of the Golden Dawn, Book T.</li>
+   <li>חישובי שמש, ירח ואופק: אלגוריתמים של ז'אן מאוס (Astronomical Algorithms).</li></ul>
+   <p class="note">הכלי נועד ללמידה ולהתבוננות עצמית. הוא אינו תחליף לייעוץ מקצועי.</p></div></div>`;
+}
+
+function quiz(id) {
+  const l = LESSONS.find(x => x.id === id); if (!l) return notFound();
+  const pool = l.cards.map(c => byId[c]);
+  const c = pool[Math.floor(Math.random() * pool.length)];
+  const others = CARDS.filter(x => x.id !== c.id).sort(() => Math.random() - .5).slice(0, 3);
+  const opts = [c, ...others].sort(() => Math.random() - .5);
+  state.quiz = { ans: c.id, score: state.quiz?.l === id ? state.quiz.score : 0, n: state.quiz?.l === id ? state.quiz.n : 0, l: id };
+  return `<p class="mute"><a href="#lesson-${id}">${esc(l.title)}</a> · תרגול</p><h1>איזה קלף זה?</h1><p class="mute">ניקוד: ${state.quiz.score}/${state.quiz.n}</p>
+  <div class="quiz"><div class="tcard" style="animation:none"><img src="${c.img}" alt="קלף לזיהוי"></div>
+  <div><p>בחר/י את מילות המפתח שמתאימות לקלף:</p><div class="opts">${opts.map(o => `<button data-ans="${o.id}">${esc(o.kw)}</button>`).join('')}</div><div id="qres" style="margin-top:14px"></div></div></div>`;
+}
+
+const notFound = () => `<h1>לא נמצא</h1><p><a href="#home">חזרה לדף הבית</a></p>`;
+
+/* ---------------- modal ---------------- */
+function openModal(html) { const m = $('#modal'); m.innerHTML = `<div class="box" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; }
+function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+function pickCard(posN) {
+  const s = currentSpread(), p = s.positions.find(x => x.n === posN);
+  const used = new Set(Object.values(state.placed));
+  openModal(`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${p.n}. ${esc(p.name)}</h3><button class="btn" data-close>סגור</button></div><p class="note">${esc(p.desc || '')}</p>
+   <input id="pq" type="search" placeholder="חיפוש קלף" style="width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#0003;font-size:16px">
+   <div class="pick" id="pk">${CARDS.filter(c => !used.has(c.id) || state.placed[posN] === c.id).map(c => `<button data-pick="${c.id}" data-n="${esc(c.name)}"><img src="${c.img}" alt="" loading="lazy">${esc(c.name)}</button>`).join('')}</div>
+   ${state.placed[posN] ? `<button class="btn red" data-unpick="${posN}" style="margin-top:12px">הסר קלף</button>` : ''}`);
+  state.pickPos = posN;
+  $('#pq').addEventListener('input', e => { const v = e.target.value.trim(); document.querySelectorAll('#pk [data-pick]').forEach(b => { b.hidden = v && !b.dataset.n.includes(v); }); });
+}
+
+/* ---------------- router ---------------- */
+let stopFx = null;
+function route() {
+  const h = (location.hash || '#home').slice(1);
+  const [view, ...rest] = h.split('-'), arg = rest.join('-');
+  stopFx?.(); stopFx = null;
+  let html;
+  if (view === 'course') html = course();
+  else if (view === 'lesson') html = lesson(arg);
+  else if (view === 'card') html = cardPage(arg, state.tab || 'lesson');
+  else if (view === 'cards') html = gallery();
+  else if (view === 'reading') { if (arg && SPREADS.some(s => s.id === arg) && state.spread !== arg) { state.spread = arg; state.placed = {}; } html = reading(); }
+  else if (view === 'chart') html = chart();
+  else if (view === 'about') html = about();
+  else if (view === 'quiz') html = quiz(arg);
+  else html = home();
+  $('#app').innerHTML = html;
+  document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === (view === 'lesson' || view === 'quiz' ? 'course' : view === 'card' ? 'cards' : view)));
+  if (view === 'card' && byId[arg]) {
+    const cv = $('#fx'); if (cv) stopFx = particles(cv, byId[arg].el);
+    const tc = $('#tc'); if (tc) tilt(tc);
+  }
+  document.title = ($('#app h1')?.textContent || 'טארוט') + ' · קורס טארוט';
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab],[data-filter],[data-spread],[data-pos],[data-pick],[data-unpick],[data-close],[data-ans],#nextq,#draw,#clear,#go,#ai,#mkwords');
+  if (!t) { if (e.target.id === 'modal') closeModal(); return; }
+  if (t.dataset.tab) { state.tab = t.dataset.tab; const y = scrollY; route(); scrollTo(0, y); return; }
+  if (t.dataset.filter) { state.filter = t.dataset.filter; route(); return; }
+  if (t.dataset.spread) { state.spread = t.dataset.spread; state.placed = {}; history.replaceState(null, '', '#reading-' + t.dataset.spread); route(); return; }
+  if (t.dataset.pos) { pickCard(+t.dataset.pos); return; }
+  if (t.dataset.pick) { state.placed[state.pickPos] = t.dataset.pick; closeModal(); route(); return; }
+  if (t.dataset.unpick) { delete state.placed[+t.dataset.unpick]; closeModal(); route(); return; }
+  if ('close' in t.dataset) { closeModal(); return; }
+  if (t.dataset.ans) {
+    const ok = t.dataset.ans === state.quiz.ans; state.quiz.n++; if (ok) state.quiz.score++;
+    document.querySelectorAll('[data-ans]').forEach(b => { b.disabled = true; if (b.dataset.ans === state.quiz.ans) b.classList.add('ok'); else if (b === t) b.classList.add('no'); });
+    const c = byId[state.quiz.ans]; markSeen(c.id);
+    $('#qres').innerHTML = `<p><b>${ok ? 'נכון!' : 'לא בדיוק.'}</b> זה ${esc(c.name)}.</p><div class="row"><button class="btn solid" id="nextq">קלף הבא</button><a class="btn" href="#card-${c.id}">ללמוד על הקלף</a></div>`;
+    return;
+  }
+  if (t.id === 'draw') {
+    const s = currentSpread(), used = new Set(Object.values(state.placed));
+    const sigId = s.significator ? getProfile()?.sunSign?.royal : null; if (sigId) used.add(sigId);
+    const deck = CARDS.map(c => c.id).filter(i => !used.has(i)).sort(() => Math.random() - .5);
+    const empty = s.positions.filter(p => !state.placed[p.n]);
+    route();
+    empty.forEach((p, i) => setTimeout(() => {
+      state.placed[p.n] = deck[i];
+      const el = document.querySelector(`[data-pos="${p.n}"]`); if (!el) return;
+      const c = byId[deck[i]]; el.querySelector('.face').innerHTML = `<img src="${c.img}" alt="${esc(c.name)}">`; el.querySelector('.num').textContent = '';
+      el.classList.add('filled');
+      if (i === empty.length - 1) setTimeout(route, 900);
+    }, 140 * i));
+    return;
+  }
+  if (t.id === 'nextq') { route(); return; }
+  if (t.id === 'clear') { state.placed = {}; route(); return; }
+  if (t.id === 'go') { state.question = $('#qq')?.value || ''; renderInterpretation(); return; }
+  if (t.id === 'ai') { state.question = $('#qq')?.value || ''; aiReading(); return; }
+  if (t.id === 'mkwords') { state.wq = $('#wq').value; state.words = state.wq.split(/\s+/).filter(Boolean).slice(0, 6); state.placed = {}; route(); return; }
+});
+document.addEventListener('change', e => {
+  const id = e.target.id;
+  if (['pn', 'pd', 'pt', 'pc', 'cn', 'cd', 'ct', 'cc'].includes(id)) {
+    const map = { pn: 'name', cn: 'name', pd: 'date', cd: 'date', pt: 'time', ct: 'time', pc: 'city', cc: 'city' };
+    const I = profileInput(); I[map[id]] = e.target.value; store.set('profile', I);
+    state.question = $('#qq')?.value || state.question; route();
+  }
+  if (id === 'photo' && e.target.files[0]) recognize(e.target.files[0]);
+});
+document.addEventListener('input', e => { if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+addEventListener('hashchange', () => { state.tab = 'lesson'; route(); scrollTo(0, 0); $('#app').focus({ preventScroll: true }); });
+sky($('#sky'));
+route();

@@ -1,0 +1,7 @@
+name = "tarot-reader"
+main = "index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://tarot.1979.co.il,https://etgar79.github.io"
+# MODEL = "claude-sonnet-5-5"
