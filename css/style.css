@@ -228,3 +228,24 @@ main:focus,main:focus-visible{outline:none}
 .chk{display:flex;gap:8px;align-items:center;margin-top:12px;cursor:pointer}
 .lovebox{border-top:1px dashed var(--line);margin-top:12px}
 .ins small{font-size:13px;margin-inline-start:6px}
+.boxes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:0 0 20px}
+.boxes div{text-align:center;padding:10px 4px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+.boxes b{display:block;font:400 28px/1 Bellefair,serif;color:var(--gold)}.boxes small{color:var(--mute);font-size:12px}
+.boxes .new b{color:var(--sky)}
+.flash{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:center}
+.fcard{position:relative;aspect-ratio:7/12;cursor:pointer;perspective:1200px}
+.fcard .ff,.fcard .fb{position:absolute;inset:0;border-radius:16px;backface-visibility:hidden;transition:transform .7s cubic-bezier(.2,.8,.2,1);box-shadow:0 24px 50px #5a2e5a40;overflow:hidden}
+.fcard .ff img{width:100%;height:100%;object-fit:cover}
+.fcard .fb{transform:rotateY(180deg);background:var(--panel);border:1px solid var(--line);padding:22px;overflow:auto}
+.fcard .fb h2{margin:0}
+.flash.flipped .ff{transform:rotateY(-180deg)}.flash.flipped .fb{transform:rotateY(0)}
+.pairsel{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0 20px}.pairsel span{font:400 30px Bellefair,serif;color:var(--gold)}
+.pairview{display:grid;grid-template-columns:150px 150px minmax(0,1fr);gap:20px;align-items:start}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chipbtn{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer;color:var(--ink)}
+.chipbtn:hover{border-color:var(--gold)}
+.sres a{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);margin-bottom:10px;color:var(--ink);text-decoration:none}
+.sres a:hover{border-color:var(--gold)}.sres p{margin:6px 0 0;color:var(--mute);font-size:15px}
+mark{background:#f6b42a55;color:inherit;border-radius:3px;padding:0 2px}
+@media(max-width:700px){.flash{grid-template-columns:1fr}.fcard{max-width:260px;margin:auto}.pairview{grid-template-columns:1fr 1fr}.pairview>div{grid-column:1/-1}.boxes{grid-template-columns:repeat(4,1fr)}}
+.pairsel>div{flex:1;min-width:180px}

@@ -7,6 +7,7 @@ import { LOOK } from './look.js';
 import { WORKER_URL, ETGAR_EMAIL, ETGAR_WHATSAPP } from './config.js';
 import { LESSONS, Q, MAJ_INTRO } from './lessons.js';
 import { coupleReport, isLoveQuestion } from './couple.js';
+import * as LR from './learn.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -17,6 +18,10 @@ const store = {
 };
 const seen = new Set(store.get('seen', []));
 const markSeen = id => { seen.add(id); store.set('seen', [...seen]); };
+const doneL = new Set(store.get('doneL', []));
+const lessonDone = l => doneL.has(l.id) || l.cards.every(c => seen.has(c));
+const toggleDone = id => { doneL.has(id) ? doneL.delete(id) : doneL.add(id); store.set('doneL', [...doneL]); };
+const doneBtn = l => `<button class="btn ${doneL.has(l.id) ? 'solid' : ''}" data-done="${l.id}">${doneL.has(l.id) ? '✓ סיימתי את השיעור' : 'סימון: סיימתי את השיעור'}</button>`;
 const ids = (s, a, b) => Array.from({ length: b - a + 1 }, (_, i) => s + String(a + i).padStart(2, '0'));
 const EL_GLYPH = { fire: '🜂', water: '🜄', air: '🜁', earth: '🜃', spirit: '✶' };
 
@@ -27,14 +32,18 @@ const lessonTitle = l => l.single ? `${byId[l.single].name}` : l.title;
 function home() {
   const fan = ['m00', 'm01', 'm02', 'm17', 'm19', 'm21', 'm10'];
   const st = [['🜂🜄🜁🜃', 'שיעורים 1–4', 'ארבע הסדרות, אס עד עשר', 'lesson-fire'], ['♔', 'שיעורים 5–8', 'משפחות המלוכה והאבירים', 'lesson-royals-fire'], ['✶', 'שיעורים 9–30', 'הארקנה הגבוהה, קלף בכל שיעור', 'lesson-major-0'], ['?', 'בכל שיעור', 'בחירת השאלה ופריסות', 'reading']];
-  const done = LESSONS.filter(l => l.cards.every(c => seen.has(c))).length;
+  const done = LESSONS.filter(lessonDone).length, last = store.get('last', null);
+  const lastL = last && (last.startsWith('#lesson-') ? LESSONS.find(l => '#lesson-' + l.id === last) : null), lastC = last && last.startsWith('#card-') ? byId[last.slice(6)] : null;
+  const nextL = LESSONS.find(l => !lessonDone(l));
+  const srs = store.get('srs', {}), dueN = Object.values(srs).filter(x => x.due <= Date.now()).length;
   return `<section class="hero fadein">
     <div>
       <img class="herologo" src="img/logo-full.webp" width="240" height="240" alt="לוגו: יד פורסת קלפי טארוט בקשת">
       <h1>הטארוט כשפת החלום של הנפש</h1>
       <p class="lead">"תפקיד הקורא הוא להיות מתורגמן: לתרגם לאדם השואל את הלא מודע שלו לשפה מודעת." הכול מתחיל בשאלה הנכונה. קורס של 30 שיעורים שנבנה מתוך השיעורים המקוריים.</p>
-      <div class="row"><a class="btn solid" href="#lesson-fire">להתחיל: שיעור 1</a><a class="btn" href="#reading">לפרוס קלפים</a></div>
-      <p class="note" style="margin-top:14px">${done} מתוך ${LESSONS.length} שיעורים הושלמו · ${seen.size} מתוך 78 קלפים נלמדו</p>
+      <div class="row">${last ? `<a class="btn solid" href="${last}">להמשיך מאיפה שעצרתי: ${esc(lastL ? lessonTitle(lastL) : lastC ? lastC.name : '')}</a>` : `<a class="btn solid" href="#lesson-fire">להתחיל: שיעור 1</a>`}<a class="btn" href="#reading">לפרוס קלפים</a></div>
+      <div class="prog" style="margin:16px 0 6px;max-width:420px" title="${done}/${LESSONS.length}"><i style="width:${Math.round(done / LESSONS.length * 100)}%"></i></div>
+      <p class="note">${done} מתוך ${LESSONS.length} שיעורים הושלמו · ${seen.size} מתוך 78 קלפים נלמדו${nextL && last ? ` · השיעור הבא: <a href="#lesson-${nextL.id}">${esc(lessonTitle(nextL))}</a>` : ''}${dueN ? ` · <a href="#study">${dueN} קלפים מחכים לחזרה</a>` : ''}</p>
     </div>
     <div class="fan" aria-hidden="true">${fan.map((id, i) => { const a = (i - 3) * 11; return `<div class="c" style="--a:${a}deg;--a2:${a * 1.35}deg;z-index:${10 - Math.abs(i - 3)}"><img src="cards/${id}.webp" alt=""></div>`; }).join('')}</div>
   </section>
@@ -43,16 +52,16 @@ function home() {
 }
 
 function course() {
-  const pct = Math.round(seen.size / 78 * 100);
+  const pct = Math.round(LESSONS.filter(lessonDone).length / LESSONS.length * 100);
   const item = (l, i) => {
-    const done = l.cards.every(c => seen.has(c));
+    const done = lessonDone(l);
     const title = l.single ? `${byId[l.single].name}` : l.title;
     const sub = l.single ? (l.spread ? 'ארקנה גבוהה · תרגול פריסה' : 'ארקנה גבוהה') : l.sub;
     return `<a class="lesson fadein" style="animation-delay:${i * 25}ms" href="#lesson-${l.id}"><span class="no">${i + 1}</span><b>${esc(title)}</b><span class="mute" style="font-size:15px">${esc(sub)}</span>${done ? '<span class="done">✓ הושלם</span>' : ''}<span class="strip">${l.cards.slice(0, 10).map(c => `<img src="cards/${c}.webp" alt="" loading="lazy">`).join('')}</span></a>`;
   };
   const grp = (t, d, a, b) => `<h2 style="margin-top:26px">${t}</h2><p class="mute text">${d}</p><div class="lessons">${LESSONS.slice(a, b).map((l, k) => item(l, a + k)).join('')}</div>`;
   return `<h1>הקורס</h1><p class="mute text">30 שיעורים. בכל שיעור יש דגש על בחירת השאלה, ובין השיעורים נלמדות הפריסות.</p>
-  <div class="prog" title="${pct}%"><i style="width:${pct}%"></i></div>
+  <p class="note" style="margin-bottom:0">${pct}% מהקורס הושלם</p><div class="prog" title="${pct}%"><i style="width:${pct}%"></i></div>
   ${grp('ארבע הסדרות', 'אש, מים, אוויר ואדמה: אס עד עשר. סיטואציות מחיי היום-יום וההתמודדות איתן.', 0, 4)}
   ${grp('משפחות המלוכה', 'מלך, מלכה, נסיך ואביר בכל סדרה: מבנה האישיות דרך המזלות, והאנרגיה הנקייה של כל יסוד.', 4, 8)}
   ${grp('הארקנה הגבוהה', MAJ_INTRO, 8, 30)}`;
@@ -85,6 +94,7 @@ function lesson(id) {
   if (l.spread) body += spreadPanel(l.spread);
   return `<div class="lesson-head"><div><p class="mute">שיעור ${i + 1} מתוך ${LESSONS.length}${l.src ? '' : ' · <span class="chip sup">תוכן משלים</span>'}</p><h1>${esc(l.title)}</h1><p class="mute">${esc(l.sub)}</p></div><a class="btn" href="#quiz-${l.id}">תרגול: זיהוי קלפים</a></div>
   ${body}
+  <div class="row" style="margin-top:22px">${doneBtn(l)}</div>
   <div class="pager">${prev ? `<a class="btn" href="#lesson-${prev.id}">→ ${esc(lessonTitle(prev))}</a>` : '<span></span>'}${next ? `<a class="btn solid" href="#lesson-${next.id}">${esc(lessonTitle(next))} ←</a>` : ''}</div>`;
 }
 
@@ -126,6 +136,7 @@ function cardPage(id, tab = 'lesson', ctx = null) {
       <div class="ttabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div id="tabc">${content}</div>
       ${L?.single ? `<section class="panel qfocus" style="margin:26px 0"><h2>✎ שאלה לתרגול</h2><p style="font-size:20px">"${esc(L.mq)}"</p><p class="note">כמו בכל שיעור, קודם השאלה. כתוב/כתבי אותה במילים שלך, בדוק/י שהיא עלייך ושיש בה נושא אחד, ורק אז פרוס/י. הקלף של השיעור יכול לשמש גם כנקודת מוצא להתבוננות.</p><div class="row"><a class="btn" href="#reading" data-askq="${esc(L.mq)}">לפרוס על השאלה הזו</a></div></section>${L.spread ? spreadPanel(L.spread, 'תרגול פריסה') : ''}` : ''}
+      ${L?.single ? `<div class="row" style="margin-top:22px">${doneBtn(L)}</div>` : ''}
       ${L?.single ? `<div class="pager">${pl ? `<a class="btn" href="#lesson-${pl.id}">→ ${esc(lessonTitle(pl))}</a>` : '<span></span>'}${nl ? `<a class="btn solid" href="#lesson-${nl.id}">${esc(lessonTitle(nl))} ←</a>` : ''}</div>` :
       `<div class="pager">${prev ? `<a class="btn" href="#card-${prev}">→ ${esc(byId[prev].name)}</a>` : '<span></span>'}${next ? `<a class="btn solid" href="#card-${next}">${esc(byId[next].name)} ←</a>` : (L ? `<a class="btn solid" href="#lesson-${L.id}">חזרה לשיעור</a>${nl ? ` <a class="btn" href="#lesson-${nl.id}">לשיעור הבא: ${esc(lessonTitle(nl))} ←</a>` : ''}` : '')}</div>`}
     </div></div>`;
@@ -472,9 +483,13 @@ function route() {
   else if (view === 'chart') html = chart();
   else if (view === 'about') html = about();
   else if (view === 'quiz') html = quiz(arg);
+  else if (view === 'study') html = LR.study();
+  else if (view === 'pairs') html = LR.pairs();
+  else if (view === 'search') html = LR.search(LR.searchState.q || decodeURIComponent(arg || ''));
   else html = home();
   $('#app').innerHTML = html;
-  document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === (view === 'lesson' || view === 'quiz' ? 'course' : view === 'card' ? 'cards' : view)));
+  if (view === 'lesson' || view === 'card') store.set('last', '#' + h);
+  document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === (view === 'lesson' || view === 'quiz' ? 'course' : view === 'card' ? 'cards' : view === 'pairs' ? 'study' : view)));
   const cid = view === 'card' ? arg : view === 'lesson' ? LESSONS.find(l => l.id === arg)?.single : null;
   if (cid && byId[cid]) {
     const cv = $('#fx'); if (cv) stopFx = particles(cv, byId[cid].el);
@@ -486,6 +501,8 @@ function route() {
 document.addEventListener('click', e => {
   const aq = e.target.closest('[data-askq]'); if (aq) { state.question = aq.dataset.askq; return; }
   const ask = e.target.closest('#askme,#askme2,[data-send]'); if (ask) { if (ask.dataset.send) sendEtgar(ask.dataset.send); else askEtgar(); return; }
+  const lt = e.target.closest(LR.LEARN_SEL); if (lt && LR.onClick(lt, route)) return;
+  const dn = e.target.closest('[data-done]'); if (dn) { toggleDone(dn.dataset.done); const y = scrollY; route(); scrollTo(0, y); return; }
   const lk = e.target.closest('[data-look],[data-lookstep],[data-lookoff]');
   if (lk) { if (lk.dataset.look) lookStep(lk.dataset.look, 0, true); else if (lk.dataset.lookstep) lookStep(state.look.id, +lk.dataset.lookstep, false); else lookOff(lk.textContent.includes('שיעור')); return; }
   const t = e.target.closest('[data-tab],[data-filter],[data-spread],[data-pos],[data-pick],[data-unpick],[data-close],[data-ans],[data-delp],[data-me],#addp,#nextq,#draw,#clear,#go,#ai,#mkwords,#savep');
@@ -537,6 +554,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const id = e.target.id;
+  if (LR.onChange(e.target, route)) return;
   if (['pn', 'pd', 'pt', 'pc', 'cn', 'cd', 'ct', 'cc'].includes(id)) {
     const map = { pn: 'name', cn: 'name', pd: 'date', cd: 'date', pt: 'time', ct: 'time', pc: 'city', cc: 'city' };
     updateMe(map[id], e.target.value);
@@ -551,7 +569,7 @@ document.addEventListener('change', e => {
   if (id === 'lovechk') { state.love = e.target.checked; state.question = $('#qq')?.value || state.question; route(); }
   if (id === 'photo' && e.target.files[0]) recognize(e.target.files[0]);
 });
-document.addEventListener('input', e => { if (e.target.id === 'askt' || e.target.id === 'askn') { const p = $('#askpre'); if (p) p.textContent = spreadText($('#askt').value.trim(), $('#askn').value.trim()); return; } if (e.target.id === 'qq') { const was = loveOn(); state.question = e.target.value; if (was !== loveOn()) { const pos = e.target.selectionStart, y = scrollY; route(); scrollTo(0, y); const q = $('#qq'); q.focus(); q.setSelectionRange(pos, pos); return; } const c = $('#qcheck'); if (c) c.innerHTML = qcheckHTML(state.question); return; } if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
+document.addEventListener('input', e => { if (e.target.id === 'askt' || e.target.id === 'askn') { const p = $('#askpre'); if (p) p.textContent = spreadText($('#askt').value.trim(), $('#askn').value.trim()); return; } if (e.target.id === 'qq') { const was = loveOn(); state.question = e.target.value; if (was !== loveOn()) { const pos = e.target.selectionStart, y = scrollY; route(); scrollTo(0, y); const q = $('#qq'); q.focus(); q.setSelectionRange(pos, pos); return; } const c = $('#qcheck'); if (c) c.innerHTML = qcheckHTML(state.question); return; } if (e.target.id === 'sq') { LR.searchState.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#sq'); q.focus(); q.setSelectionRange(pos, pos); return; } if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 addEventListener('hashchange', () => { state.tab = 'lesson'; route(); scrollTo(0, 0); $('#app').focus({ preventScroll: true }); });
 sky($('#sky'));
