@@ -247,7 +247,7 @@ main:focus,main:focus-visible{outline:none}
 .sres a{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);margin-bottom:10px;color:var(--ink);text-decoration:none}
 .sres a:hover{border-color:var(--gold)}.sres p{margin:6px 0 0;color:var(--mute);font-size:15px}
 mark{background:#f6b42a55;color:inherit;border-radius:3px;padding:0 2px}
-@media(max-width:700px){.flash{grid-template-columns:1fr}.fcard{max-width:260px;margin:auto}.pairview{grid-template-columns:1fr 1fr}.pairview>div{grid-column:1/-1}.boxes{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:700px){.flash{grid-template-columns:1fr}.fcard{width:100%;max-width:260px;margin:auto}.pairview{grid-template-columns:1fr 1fr}.pairview>div{grid-column:1/-1}.boxes{grid-template-columns:repeat(4,1fr)}}
 .pairsel>div{flex:1;min-width:180px}
 /* shuffle & deal */
 .shuffle{position:absolute;left:50%;top:50%;width:clamp(48px,9%,90px);aspect-ratio:7/12;translate:-50% -50%;z-index:5;pointer-events:none}
@@ -271,3 +271,4 @@ mark{background:#f6b42a55;color:inherit;border-radius:3px;padding:0 2px}
 #modal .chips{margin-bottom:6px}
 @media(max-width:600px){.jstrip img:nth-child(n+5){display:none}}
 .form .chk input{width:20px;height:20px;min-height:0;flex:none;margin:0}.form .chk{flex-direction:row}
+@media(max-width:600px){.tabs{flex:1 1 100%;order:3}.tabs a{flex:none}.top{padding-bottom:6px}}

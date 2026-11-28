@@ -9,6 +9,7 @@ import { LESSONS, Q, MAJ_INTRO } from './lessons.js';
 import { coupleReport, isLoveQuestion } from './couple.js';
 import * as LR from './learn.js';
 import { renderShare, shareBlob } from './share.js';
+import * as TTS from './tts.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -42,7 +43,7 @@ function home() {
       <img class="herologo" src="img/logo-full.webp" width="240" height="240" alt="לוגו: יד פורסת קלפי טארוט בקשת">
       <h1>הטארוט כשפת החלום של הנפש</h1>
       <p class="lead">"תפקיד הקורא הוא להיות מתורגמן: לתרגם לאדם השואל את הלא מודע שלו לשפה מודעת." הכול מתחיל בשאלה הנכונה. קורס של 30 שיעורים שנבנה מתוך השיעורים המקוריים.</p>
-      <div class="row">${last ? `<a class="btn solid" href="${last}">להמשיך מאיפה שעצרתי: ${esc(lastL ? lessonTitle(lastL) : lastC ? lastC.name : '')}</a>` : `<a class="btn solid" href="#lesson-fire">להתחיל: שיעור 1</a>`}<a class="btn" href="#reading">לפרוס קלפים</a></div>
+      <div class="row">${last ? `<a class="btn solid" href="${last}">להמשיך מאיפה שעצרתי: ${esc(lastL ? lessonTitle(lastL) : lastC ? lastC.name : '')}</a>` : `<a class="btn solid" href="#lesson-fire">להתחיל: שיעור 1</a>`}<a class="btn" href="#reading">לפרוס קלפים</a>${installEvt ? '<button class="btn ghost" id="installbtn">📲 התקנה כאפליקציה</button>' : ''}</div>
       <div class="prog" style="margin:16px 0 6px;max-width:420px" title="${done}/${LESSONS.length}"><i style="width:${Math.round(done / LESSONS.length * 100)}%"></i></div>
       <p class="note">${done} מתוך ${LESSONS.length} שיעורים הושלמו · ${seen.size} מתוך 78 קלפים נלמדו${nextL && last ? ` · השיעור הבא: <a href="#lesson-${nextL.id}">${esc(lessonTitle(nextL))}</a>` : ''}${dueN ? ` · <a href="#study">${dueN} קלפים מחכים לחזרה</a>` : ''}</p>
     </div>
@@ -85,7 +86,7 @@ function lesson(id) {
   let body = '';
   if (l.pre) body += `<details class="panel" style="margin:0 0 18px"><summary><b>${esc(l.preTitle)}</b> · לקריאה לפני שמתחילים</summary><div class="text" style="margin-top:10px">${para(l.pre)}</div></details>`;
   if (l.q === 'basics') body += qPanel(l.q);
-  if (l.text) body += `<div class="text">${para(l.text)}</div>`;
+  if (l.text) body += `${TTS.ttsAvailable() ? `<div class="row" style="margin:0 0 10px"><button class="btn ghost" id="readbtn" data-read="#ltext">🔊 הקראה</button></div>` : ''}<div class="text" id="ltext">${para(l.text)}</div>`;
   if (l.text2) body += `<details class="panel" style="margin:14px 0"><summary>גרסה נוספת של השיעור (שיעורי חנה)</summary><div class="text" style="margin-top:10px">${para(l.text2)}</div></details>`;
   if (l.knights) body += `<details class="panel" style="margin:14px 0"><summary>האבירים: האנרגיה הנקייה של כל יסוד</summary><div class="text" style="margin-top:10px">${para(COURSE.knightsIntro)}</div></details>`;
   const cards = l.cards.map(c => byId[c]);
@@ -133,6 +134,7 @@ function cardPage(id, tab = 'lesson', ctx = null) {
       <p class="mute">${L ? (L.single ? `<a href="#course">שיעור ${li + 1} מתוך ${LESSONS.length}</a> · ארקנה גבוהה` : `<a href="#lesson-${L.id}">${esc(L.title)}</a>`) : ''}</p>
       <h1>${esc(c.name)}</h1><p class="mute" style="margin-top:-8px">${esc(c.en)}</p>
       <div class="meta"><span class="chip ${c.el}">${EL_GLYPH[c.el]} ${c.arc === 'major' ? 'ארקנה גבוהה' : 'יסוד ה' + esc(suit.el)}</span><span class="chip">${esc(c.astro)}</span>${c.lessons.length ? `<span class="chip src">מהשיעורים</span>` : `<span class="chip sup">תוכן משלים</span>`}</div>
+      ${TTS.ttsAvailable() ? `<div class="row" style="margin:6px 0 12px"><button class="btn ghost" id="readbtn" data-read="#tabc">🔊 הקראה</button></div>` : ''}
       <div class="kw"><div><b>האור · מילות מפתח</b>${esc(c.kw)}</div><div><b>הצל · ממה להיזהר</b>${esc(c.shadow)}</div></div>
       <div class="ttabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div id="tabc">${content}</div>
@@ -476,8 +478,10 @@ function chart() {
 function about() {
   return `<h1>אודות הקורס</h1><div class="grid2"><div class="text">
   <p>האתר בנוי מתוך שיעורי קורס הטארוט, כפי שנשלחו במיילים בשנים 2007–2009. סדר הלימוד הוא הסדר המקורי: 40 קלפי היסודות, 12 קלפי המלוכה דרך המזלות, ארבעת האבירים, 22 קלפי הארקנה הגבוהה, ולבסוף הפתיחות.</p>
-  <p>כל קלף מסומן: <span class="chip src">מהשיעורים</span> כשהטקסט לקוח מהשיעור, ו<span class="chip sup">תוכן משלים</span> כשהשיעור לא נמצא במיילים והטקסט נכתב מחדש ברוח הלימוד. 57 מתוך 78 הקלפים מבוססים על השיעורים עצמם.</p>
+  <p>כל קלף מסומן: <span class="chip src">מהשיעורים</span> כשהטקסט לקוח מהשיעור, ו<span class="chip sup">תוכן משלים</span> כשהשיעור לא נמצא במיילים והטקסט נכתב מחדש ברוח הלימוד. לכל 78 הקלפים יש היום שיעור.</p>
   <p>לכל קלף נוספה שכבת העשרה: הארכיטיפ לפי קרל גוסטב יונג (בעקבות "Jung and Tarot" של סאלי ניקולס), השיוך האסטרולוגי לפי מסדר השחר המוזהב, והנומרולוגיה כפי שנלמדה בשיעור הראשון.</p>
+  <h3>התקנה בטלפון</h3><p>אפשר להתקין את האתר כמו אפליקציה, והוא עובד גם בלי אינטרנט. באנדרואיד: בתפריט של כרום, "התקנת אפליקציה" (או הכפתור בדף הבית). באייפון: בספארי, כפתור השיתוף ואז "הוספה למסך הבית".</p>
+  <h3>הנתונים שלך</h3><p>האנשים השמורים, יומן הפריסות וההתקדמות בקורס נשמרים רק בדפדפן הזה, ולא נשלחים לשום מקום.</p>
   <h3>איך עובד הפיענוח</h3><p>הפיענוח "לפי הלימוד" רץ בדפדפן ומיישם את כללי הקריאה מהשיעורים: כמה ארקנה גבוהה יש, איזה יסוד דומיננטי או חסר, מספרים חוזרים, קלפי מלוכה, אס במקום של "ממה להיזהר", קלף המזל של השואל ועוד. הפיענוח העמוק (AI) וזיהוי הקלפים מצילום עובדים דרך Worker קטן שמחזיק את מפתח ה-API.</p>
   </div><div class="panel"><h3>מקורות וקרדיט</h3><ul>
    <li>חומרי השיעורים: הקורס של ענבר גור אריה, <a href="http://www.mercazinbar.co.il/" target="_blank" rel="noopener">מרכז ענבר</a> (2007–2009), מתוך סיכומי השיעורים שנשלחו לקבוצה. תודה לענבר על הלימוד.</li>
@@ -548,7 +552,7 @@ let stopFx = null;
 function route() {
   const h = (location.hash || '#home').slice(1);
   const [view, ...rest] = h.split('-'), arg = rest.join('-');
-  stopFx?.(); stopFx = null; clearTimeout(lookT); state.look = null;
+  stopFx?.(); stopFx = null; clearTimeout(lookT); state.look = null; TTS.stop();
   let html;
   if (view === 'course') html = course();
   else if (view === 'lesson') html = lesson(arg);
@@ -577,6 +581,8 @@ function route() {
 document.addEventListener('click', e => {
   const aq = e.target.closest('[data-askq]'); if (aq) { state.question = aq.dataset.askq; return; }
   const ask = e.target.closest('#askme,#askme2,[data-send]'); if (ask) { if (ask.dataset.send) sendEtgar(ask.dataset.send); else askEtgar(); return; }
+  const rb = e.target.closest('[data-read]'); if (rb) { const el = $(rb.dataset.read); const res = TTS.toggle(el ? el.innerText : '', rb); if (res === 'novoice' && !rb.nextElementSibling) rb.insertAdjacentHTML('afterend', '<span class="note">לא נמצא קול בעברית במכשיר הזה. בטלפון (אנדרואיד/אייפון) ובאדג\' בדרך כלל יש.</span>'); return; }
+  const ib = e.target.closest('#installbtn'); if (ib) { installEvt?.prompt(); installEvt?.userChoice.then(() => { installEvt = null; route(); }); return; }
   const lt = e.target.closest(LR.LEARN_SEL); if (lt && LR.onClick(lt, route)) return;
   const dn = e.target.closest('[data-done]'); if (dn) { toggleDone(dn.dataset.done); const y = scrollY; route(); scrollTo(0, y); return; }
   const lk = e.target.closest('[data-look],[data-lookstep],[data-lookoff]');
@@ -665,5 +671,8 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => { if (e.target.id === 'cx') { coach.x = e.target.value; const r = coachQ(), sp = SPREADS.find(x => x.id === r.sp); $('#cprev').innerHTML = `<b>השאלה המוצעת</b><span style="font-size:20px">${esc(r.q)}</span><br><small class="mute">פריסה מתאימה: ${esc(sp.name)}</small>`; return; } if (e.target.dataset.jid) { updateJournal(e.target.dataset.jid, e.target.id === 'jnote' ? 'note' : 'outcome', e.target.value); return; } if (e.target.id === 'askt' || e.target.id === 'askn') { const p = $('#askpre'); if (p) p.textContent = spreadText($('#askt').value.trim(), $('#askn').value.trim()); return; } if (e.target.id === 'qq') { const was = loveOn(); state.question = e.target.value; if (was !== loveOn()) { const pos = e.target.selectionStart, y = scrollY; route(); scrollTo(0, y); const q = $('#qq'); q.focus(); q.setSelectionRange(pos, pos); return; } const c = $('#qcheck'); if (c) c.innerHTML = qcheckHTML(state.question); return; } if (e.target.id === 'sq') { LR.searchState.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#sq'); q.focus(); q.setSelectionRange(pos, pos); return; } if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 addEventListener('hashchange', () => { state.tab = 'lesson'; route(); scrollTo(0, 0); $('#app').focus({ preventScroll: true }); });
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if ((location.hash || '#home').startsWith('#home')) route(); });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
 sky($('#sky'));
 route();
