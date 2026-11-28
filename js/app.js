@@ -6,6 +6,7 @@ import { sky, particles, tilt } from './fx.js';
 import { LOOK } from './look.js';
 import { WORKER_URL, ETGAR_EMAIL, ETGAR_WHATSAPP } from './config.js';
 import { LESSONS, Q, MAJ_INTRO } from './lessons.js';
+import { coupleReport, isLoveQuestion } from './couple.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -140,8 +141,17 @@ function gallery() {
 
 /* ---------------- reading ---------------- */
 const state = { spread: 'shem', placed: {}, q: '', filter: 'all', words: [] };
+const HEB_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+function bdayPositions() {
+  const m0 = new Date().getMonth();
+  const pos = Array.from({ length: 12 }, (_, i) => { const a = (90 + i * 30) * Math.PI / 180; return { n: i + 1, name: HEB_MONTHS[(m0 + i) % 12], kind: 'month', desc: i ? `החודש ה-${i + 1}: ההתמודדות של החודש` : 'החודש הנוכחי: איפה השואל נמצא עכשיו', x: 50 + 39 * Math.cos(a), y: 50 - 39 * Math.sin(a) }; });
+  pos.push({ n: 13, name: 'נושא השנה', kind: 'topic', desc: 'הקלף העומד באמצע: הנושא המרכזי של השנה', x: 43, y: 50 });
+  pos.push({ n: 14, name: 'ממה להיזהר', kind: 'warn', desc: 'הקלף השוכב באמצע: ממה להיזהר השנה', x: 60, y: 50, cross: true });
+  return pos;
+}
 function currentSpread() {
   const s = SPREADS.find(x => x.id === state.spread) || SPREADS[0];
+  if (s.id === 'bday') return { ...s, positions: bdayPositions() };
   if (s.id !== 'words') return s;
   const w = state.words.length ? state.words : ['האם', 'מילה', 'נושא'];
   const pos = [...w.slice(0, 6).map((t, i) => ({ n: i + 1, name: t, kind: i === 0 ? 'word' : 'word', desc: i === 0 ? 'מילת השאלה: מאיזה מקום נשאלת השאלה' : `המילה "${t}" בשאלה` })), { n: w.slice(0, 6).length + 1, name: 'תשובה סופית', kind: 'final', desc: 'התשובה הסופית' }];
@@ -149,8 +159,55 @@ function currentSpread() {
   pos.forEach((p, i) => { p.x = 92 - i * (84 / Math.max(1, cols - 1)); p.y = 48; });
   return { ...s, positions: pos, cards: pos.length };
 }
-const profileInput = () => store.get('profile', { name: '', date: '', time: '', city: 'תל אביב' });
-const getProfile = () => { try { return A.profile(profileInput()); } catch { return null; } };
+/* ---------------- people (saved askers) ---------------- */
+const loveOn = () => state.love || isLoveQuestion(state.question);
+const BLANK = { name: '', date: '', time: '', city: 'תל אביב' };
+function people() {
+  let p = store.get('people', null);
+  if (!p) { const old = store.get('profile', null); p = old && old.date ? [{ id: 'p1', ...old }] : []; store.set('people', p); if (p.length) store.set('me', 'p1'); }
+  return p;
+}
+const meId = () => { const p = people(), m = store.get('me', null); return p.some(x => x.id === m) ? m : (p[0]?.id || null); };
+const personById = id => people().find(x => x.id === id);
+const profileInput = () => personById(meId()) || { ...BLANK };
+const profOf = x => { try { return x && x.date ? A.profile(x) : null; } catch { return null; } };
+const getProfile = () => profOf(profileInput());
+function savePerson(o) {
+  const p = people(); const i = p.findIndex(x => x.id === o.id);
+  if (i >= 0) p[i] = o; else { o.id = 'p' + Date.now().toString(36); p.push(o); }
+  store.set('people', p); return o.id;
+}
+function updateMe(field, val) {
+  const cur = personById(meId());
+  if (cur) { cur[field] = val; savePerson(cur); }
+  else { const id = savePerson({ ...BLANK, [field]: val }); store.set('me', id); }
+}
+function removePerson(id) { store.set('people', people().filter(x => x.id !== id)); if (store.get('me') === id) store.set('me', people()[0]?.id || null); if (state.partner === id) state.partner = null; }
+const personLabel = x => x.name || (x.date ? x.date.split('-').reverse().join('.') : 'ללא שם');
+function whoSelect(id, sel, opts = {}) {
+  const list = people().filter(x => !opts.exclude || x.id !== opts.exclude);
+  return `<select id="${id}">${opts.empty ? `<option value="">${opts.empty}</option>` : ''}${list.map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(personLabel(x))}</option>`).join('')}<option value="__new">+ אדם חדש…</option></select>`;
+}
+function personModal(target) {
+  state.newFor = target;
+  openModal(`<h3>אדם חדש</h3><p class="note">הנתונים נשמרים רק בדפדפן שלך.</p>
+   <label class="fld">שם בעברית<input id="nn"></label>
+   <div class="grid2" style="gap:10px"><label class="fld">תאריך לידה<input id="nd" type="date"></label><label class="fld">שעת לידה (לא חובה)<input id="nt" type="time"></label></div>
+   <label class="fld">מקום לידה<select id="nc">${A.CITIES.map(c => `<option>${c[0]}</option>`).join('')}</select></label>
+   <div class="row" style="margin-top:12px"><button class="btn solid" id="savep">שמירה</button><button class="btn ghost" data-close>ביטול</button></div>`);
+}
+function coupleHTML(P1, P2) {
+  const r = coupleReport(P1, P2, COURSE.numerology);
+  const li = arr => arr.map(i => `<div class="ins"><b>${esc(i.t)}</b><small class="mute">${esc(i.rel || '')}</small><br>${esc(i.d)}</div>`).join('');
+  const card = (id, cap) => `<a class="mini" href="#card-${id}" style="max-width:96px"><div class="frame"><img src="${byId[id].img}" alt=""></div><span>${esc(cap)}</span></a>`;
+  return `<p class="ins"><b>תמונה כללית</b>${esc(r.summary)}</p>
+   ${r.good.length ? `<h3>✓ מה זורם</h3>${li(r.good)}` : ''}
+   ${r.hard.length ? `<h3>⚠ האתגרים</h3>${li(r.hard)}` : ''}
+   ${r.mix.length ? `<h3>⇄ משיכה ומתח</h3>${li(r.mix)}` : ''}
+   <h3>נומרולוגיה של הזוג</h3>${r.num.map(i => `<div class="ins"><b>${esc(i.t)}</b>${esc(i.d)}</div>`).join('')}
+   <h3>הקלפים של הקשר</h3><div class="row" style="align-items:flex-start;gap:14px">${card(r.cards.a, r.A)}${card(r.cards.b, r.B)}${card(r.cards.together, 'הקשר')}</div>
+   <p class="note">${r.noTime ? 'בלי שעת לידה אין אופק, ומזל הירח עלול לסטות ביום שבו הירח עובר מזל. ' : ''}אסטרולוגיה ונומרולוגיה מראות נטיות ואתגרים, לא גזר דין. כל זוג כותב את הסיפור שלו.</p>`;
+}
 
 function reading() {
   const s = currentSpread(), P = getProfile();
@@ -158,7 +215,7 @@ function reading() {
   const sigId = s.significator && P?.sunSign ? P.sunSign.royal : null;
   const slots = s.positions.map(p => {
     const id = state.placed[p.n]; const c = id && byId[id];
-    return `<button class="slot ${c ? 'filled' : ''}" style="left:${p.x}%;top:${p.y}%;--w:${w}%" data-pos="${p.n}" title="${esc(p.name)}${p.desc ? ': ' + esc(p.desc) : ''}"><span class="fc"><span class="back"></span><span class="face">${c ? `<img src="${c.img}" alt="${esc(c.name)}">` : ''}</span></span><span class="num">${c ? '' : p.n}</span><span class="lbl">${esc(p.name)}</span></button>`;
+    return `<button class="slot ${c ? 'filled' : ''} ${p.cross ? 'cross' : ''}" style="left:${p.x}%;top:${p.y}%;--w:${w}%" data-pos="${p.n}" title="${esc(p.name)}${p.desc ? ': ' + esc(p.desc) : ''}"><span class="fc"><span class="back"></span><span class="face">${c ? `<img src="${c.img}" alt="${esc(c.name)}">` : ''}</span></span><span class="num">${c ? '' : p.n}</span><span class="lbl">${esc(p.name)}</span></button>`;
   }).join('') + (sigId ? `<div class="slot filled sig" style="left:91%;top:70%;--w:${w}%" title="קלף המזל של השואל"><span class="fc"><span class="back"></span><span class="face"><img src="${byId[sigId].img}" alt=""></span></span><span class="lbl">קלף המזל</span></div>` : '');
   const filled = s.positions.filter(p => state.placed[p.n]).length;
   return `<h1>פריסה ופיענוח</h1>
@@ -180,10 +237,12 @@ function reading() {
     </div>
     <aside class="panel form">
       <h3>השואל/ת</h3>
+      ${people().length ? `<label for="who">מי שואל/ת</label>${whoSelect('who', meId())}` : ''}
       <label for="pn">שם (לחישוב גימטריה)</label><input id="pn" value="${esc(profileInput().name)}">
       <div class="grid2" style="gap:10px"><div><label for="pd">תאריך לידה</label><input id="pd" type="date" value="${esc(profileInput().date)}"></div><div><label for="pt">שעה (לא חובה)</label><input id="pt" type="time" value="${esc(profileInput().time)}"></div></div>
       <label for="pc">מקום לידה</label><select id="pc">${A.CITIES.map(c => `<option ${c[0] === profileInput().city ? 'selected' : ''}>${c[0]}</option>`).join('')}</select>
       ${P ? `<p class="note" style="margin-top:10px">שמש ב${P.sunSign.he} ${P.sunSign.glyph} · ירח ב${P.moonSign.he}${P.ascSign ? ` · אופק ${P.ascSign.he}` : ''} · מספר גורל ${P.lifePath} · קלף המזל: ${byId[P.sunSign.royal].name}</p>` : ''}
+      ${loveOn() ? `<div class="lovebox"><h3 style="margin:14px 0 4px">♡ שאלה על זוגיות</h3><label for="partner">בן/בת הזוג</label>${whoSelect('partner', state.partner, { exclude: meId(), empty: 'לבחור…' })}${state.partner && profOf(personById(state.partner)) ? `<p class="note">בפיענוח יופיעו גם החוזקות והאתגרים של הזוג לפי האסטרולוגיה והנומרולוגיה.</p>` : '<p class="note">אם תבחר/י את בן/בת הזוג, הפיענוח יכלול גם את החוזקות והאתגרים של הזוג.</p>'}</div>` : `<label class="chk"><input type="checkbox" id="lovechk"> השאלה על זוגיות</label>`}
       <div class="row" style="margin-top:12px"><button class="btn solid" id="go" ${filled ? '' : 'disabled'}>פענח לפי הלימוד</button><button class="btn" id="ai" ${filled ? '' : 'disabled'}>פיענוח עמוק (AI)</button><button class="btn" id="askme" ${filled ? '' : 'disabled'}>✉ לבקש את דעתו של אתגר</button></div>
     </aside>
   </div>
@@ -197,6 +256,7 @@ function renderInterpretation() {
   $('#out').innerHTML = `<div class="panel fadein" style="margin-top:22px"><h2>הפיענוח</h2><p class="ins"><b>תמונה כללית</b>${esc(r.summary)}</p>
    <h3>מה הלימוד אומר על הפתיחה</h3>${r.insights.map(i => `<div class="ins"><b>${esc(i.t)}</b>${esc(i.d)}</div>`).join('')}
    <h3>קלף אחר קלף</h3>${r.per.map(p => `<div class="pcard"><a href="#card-${p.card.id}"><img src="${p.card.img}" alt=""></a><div><b>${p.pos.n}. ${esc(p.pos.name)}</b> · <a href="#card-${p.card.id}">${esc(p.card.name)}</a><br><span class="mute">${esc(p.pos.desc || '')}</span><p style="margin:6px 0 0">${esc(p.main)}</p>${p.core ? `<p class="note">מהשיעור: "${esc(p.core)}"</p>` : (p.card.lessons.length ? '' : `<p class="note">תוכן משלים: ${esc((p.card.extra || '').split(/(?<=\.)\s/).slice(-2).join(' '))}</p>`)}${p.note ? `<p class="note">${esc(p.note)}</p>` : ''}</div></div>`).join('')}
+   ${(() => { const P2 = loveOn() && state.partner ? profOf(personById(state.partner)) : null; if (!P || !P2) return ''; const hit = r.per.find(p => p.card.id === P2.sunSign.royal); return `<h3>♡ הזוג לפי האסטרולוגיה והנומרולוגיה</h3>${hit ? `<p class="ins"><b>קלף המזל של ${esc(P2.name || 'בן/בת הזוג')} הופיע</b>${esc(hit.card.name)} בעמדה "${esc(hit.pos.name)}": הקלף מדבר כאן על בן/בת הזוג עצמו/ה.</p>` : ''}${coupleHTML(P, P2)}`; })()}
    <p class="note" style="margin-top:14px">כמו שנאמר בשיעור הראשון: הקלפים מספרים את העתיד עד הרמה שתת-המודע שלנו מחובר אליה. הם כלי להתבוננות, לא גזר דין.</p></div><div class="panel askpanel fadein" style="margin-top:16px"><h3>רוצה עין אנושית על הפריסה?</h3><p>אפשר לשלוח את השאלה והקלפים לאתגר ולקבל את הדעה שלו על הפתיחה.</p><button class="btn solid" id="askme2">✉ לבקש את דעתו של אתגר</button></div><div id="aiout"></div>`;
   $('#out').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -207,6 +267,8 @@ function spreadText(note, name) {
   const lines = [`שלום אתגר, אשמח לדעתך על הפריסה.`, '', `השאלה: ${state.question || '(לא נכתבה שאלה)'}`, `הפריסה: ${s.name}`, ''];
   s.positions.forEach(p => { const id = state.placed[p.n]; if (id) lines.push(`${p.n}. ${p.name}: ${byId[id].name}`); });
   if (P) lines.push('', `מזל שמש ${P.sunSign.he}, ירח ${P.moonSign.he}${P.ascSign ? `, אופק ${P.ascSign.he}` : ''} · מספר גורל ${P.lifePath}`);
+  const P2 = loveOn() && state.partner ? profOf(personById(state.partner)) : null;
+  if (P2) lines.push(`בן/בת הזוג${P2.name ? ' (' + P2.name + ')' : ''}: שמש ${P2.sunSign.he}, ירח ${P2.moonSign.he}${P2.ascSign ? `, אופק ${P2.ascSign.he}` : ''} · מספר גורל ${P2.lifePath}`);
   if (note) lines.push('', note);
   if (name) lines.push('', name);
   return lines.join('\n');
@@ -236,7 +298,7 @@ async function aiReading() {
   const cards = s.positions.filter(p => state.placed[p.n]).map(p => { const c = byId[state.placed[p.n]]; return { position: p.name, positionMeaning: p.desc || '', card: c.name, en: c.en, keywords: c.kw, shadow: c.shadow, lesson: (c.lessons[0]?.text || c.extra).slice(0, 1600), jung: c.jung, astro: c.astro }; });
   const rules = interpret(s, s.positions.map(p => ({ pos: p, id: state.placed[p.n] })), { profile: P });
   try {
-    const res = await fetch(WORKER_URL.replace(/\/$/, '') + '/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ spread: { name: s.name, about: s.about }, cards, question: state.question || '', profile: P ? { sun: P.sunSign.he, moon: P.moonSign.he, asc: P.ascSign?.he, lifePath: P.lifePath, nameNumber: P.nameNumber, personalYear: P.personalYear } : null, insights: rules.insights }) });
+    const res = await fetch(WORKER_URL.replace(/\/$/, '') + '/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ spread: { name: s.name, about: s.about }, cards, question: state.question || '', profile: P ? { sun: P.sunSign.he, moon: P.moonSign.he, asc: P.ascSign?.he, lifePath: P.lifePath, nameNumber: P.nameNumber, personalYear: P.personalYear } : null, insights: rules.insights, couple: (() => { const P2 = loveOn() && state.partner ? profOf(personById(state.partner)) : null; if (!P || !P2) return null; const c = coupleReport(P, P2, COURSE.numerology); return { partner: { sun: P2.sunSign.he, moon: P2.moonSign.he, venus: P2.venusSign.he, mars: P2.marsSign.he, lifePath: P2.lifePath }, strengths: c.good.map(i => i.t + ': ' + i.d), challenges: c.hard.map(i => i.t + ': ' + i.d), numerology: c.num.map(i => i.t + ': ' + i.d) }; })() }) });
     const j = await res.json(); if (!res.ok) throw new Error(j.error || res.status);
     box.innerHTML = `<div class="panel fadein" style="margin-top:16px"><h3>פיענוח עמוק</h3><div class="ai text">${para(j.text)}</div><p class="note">נכתב על ידי AI על בסיס חומרי השיעורים. כדאי לקרוא אותו כהצעה להתבוננות.</p></div>`;
   } catch (e) { box.innerHTML = `<div class="panel" style="margin-top:16px"><p>לא הצלחתי להתחבר לשירות הפיענוח (${esc(e.message)}).</p></div>`; }
@@ -291,11 +353,13 @@ function chart() {
   const wheel = P ? (() => {
     const R = 150, cx = 170, cy = 170, pt = (lon, r) => { const a = (180 - lon + (P.asc ?? 0)) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
     const segs = A.SIGNS.map((s, i) => { const [x1, y1] = pt(i * 30, R), [x2, y2] = pt(i * 30, R - 34), [tx, ty] = pt(i * 30 + 15, R - 17); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#f1dcc8"/><text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central" fill="${`var(--${s.el})`}" font-size="18">${s.glyph}\uFE0E</text>`; }).join('');
-    const body = [['☉', P.sun, '#d9581c'], ['☽', P.moon, '#7c5fd0']].concat(P.asc != null ? [['AC', P.asc, '#e2456e']] : []).map(([g, lon, col]) => { const [x, y] = pt(lon, R - 62), [lx, ly] = pt(lon, R - 36); return `<line x1="${cx}" y1="${cy}" x2="${lx}" y2="${ly}" stroke="${col}" stroke-opacity=".35"/><circle cx="${x}" cy="${y}" r="15" fill="#fff" stroke="${col}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-size="${g === 'AC' ? 11 : 16}">${g}</text>`; }).join('');
+    const body = [['☉', P.sun, '#d9581c'], ['☽', P.moon, '#7c5fd0'], ['☿', P.mercury, '#2f8f83'], ['♀', P.venus, '#c2417a'], ['♂', P.mars, '#b8401c']].concat(P.asc != null ? [['AC', P.asc, '#e2456e']] : []).map(([g, lon, col]) => { const [x, y] = pt(lon, R - 62), [lx, ly] = pt(lon, R - 36); return `<line x1="${cx}" y1="${cy}" x2="${lx}" y2="${ly}" stroke="${col}" stroke-opacity=".35"/><circle cx="${x}" cy="${y}" r="15" fill="#fff" stroke="${col}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-size="${g === 'AC' ? 11 : 16}">${g}</text>`; }).join('');
     return `<svg viewBox="0 0 340 340" role="img" aria-label="מפת לידה"><circle cx="170" cy="170" r="150" fill="none" stroke="#d9581c" stroke-opacity=".6"/><circle cx="170" cy="170" r="116" fill="none" stroke="#f1dcc8"/>${segs}${body}</svg>`;
   })() : '';
   const card = id => `<a class="mini" href="#card-${id}" style="max-width:110px"><div class="frame"><img src="${byId[id].img}" alt=""></div><span>${esc(byId[id].name)}</span></a>`;
+  const ppl = people(), me = meId();
   return `<h1>מפה אישית</h1><p class="mute text">מזל השמש, הירח והאופק, "שלושת המרכיבים הדומיננטיים אצל אדם" (שיעור המלוכה), ומספר הגורל מתאריך הלידה. כל אחד מהם מתחבר לקלף.</p>
+  <div class="people">${ppl.map(x => `<span class="pchip ${x.id === me ? 'on' : ''}"><button data-me="${x.id}">${esc(personLabel(x))}</button><button class="x" data-delp="${x.id}" title="מחיקה" aria-label="מחיקת ${esc(personLabel(x))}">✕</button></span>`).join('')}<button class="btn" id="addp">+ אדם חדש</button></div>
   <div class="grid2"><div class="panel form">
     <label for="cn">שם בעברית</label><input id="cn" value="${esc(I.name)}">
     <div class="grid2" style="gap:10px"><div><label for="cd">תאריך לידה</label><input id="cd" type="date" value="${esc(I.date)}"></div><div><label for="ct">שעת לידה</label><input id="ct" type="time" value="${esc(I.time)}"></div></div>
@@ -312,7 +376,15 @@ function chart() {
   </div>
   <h2>הקלפים שלך</h2><div class="row" style="align-items:flex-start;gap:18px">${card(P.sunSign.royal)}${card(P.moonSign.royal)}${P.ascSign ? card(P.ascSign.royal) : ''}${card('m' + String(P.birthCard).padStart(2, '0'))}</div>
   <p class="note">מימין לשמאל: קלף המלוכה של מזל השמש, של מזל הירח${P.ascSign ? ', של האופק' : ''}, וקלף הלידה מהארקנה הגבוהה (סכום יום, חודש ושנה עד 22).</p>
-  <div class="panel" style="margin-top:16px"><h3>מספר הגורל ${P.lifePath} בנומרולוגיה של הקורס</h3><div class="text">${para(COURSE.numerology[P.lifePath > 10 ? A.reduce(P.lifePath, false) : P.lifePath] || '')}</div>${P.lifePath === 11 || P.lifePath === 22 ? '<p class="note">11 ו-22 נחשבים "מספרי מאסטר" בנומרולוגיה המודרנית. בקורס הם מצטמצמים ל-2 ול-4.</p>' : ''}</div>` : ''}`;
+  <div class="stat" style="margin-top:14px">
+    <div><small>מרקורי · מחשבה ודיבור</small><b>${P.mercurySign.glyph} ${P.mercurySign.he}</b></div>
+    <div><small>נוגה · אהבה ויופי</small><b>${P.venusSign.glyph} ${P.venusSign.he}</b></div>
+    <div><small>מאדים · רצון ותשוקה</small><b>${P.marsSign.glyph} ${P.marsSign.he}</b></div>
+  </div>
+  <div class="panel" style="margin-top:16px"><h3>מספר הגורל ${P.lifePath} בנומרולוגיה של הקורס</h3><div class="text">${para(COURSE.numerology[P.lifePath > 10 ? A.reduce(P.lifePath, false) : P.lifePath] || '')}</div>${P.lifePath === 11 || P.lifePath === 22 ? '<p class="note">11 ו-22 נחשבים "מספרי מאסטר" בנומרולוגיה המודרנית. בקורס הם מצטמצמים ל-2 ול-4.</p>' : ''}</div>
+  <section class="panel" style="margin-top:22px"><h2 style="margin-top:0">♡ זוגיות</h2><p class="mute">לבחור בן/בת זוג מהאנשים השמורים, ולראות מה זורם ומה מאתגר לפי האסטרולוגיה והנומרולוגיה של שניכם.</p>
+   <div class="form" style="max-width:340px"><label for="cp">בן/בת הזוג</label>${whoSelect('cp', state.partner, { exclude: me, empty: 'לבחור…' })}</div>
+   ${state.partner && profOf(personById(state.partner)) ? `<div style="margin-top:14px">${coupleHTML(P, profOf(personById(state.partner)))}</div>` : ''}</section>` : ''}`;
 }
 
 function about() {
@@ -345,6 +417,8 @@ function quiz(id) {
 const notFound = () => `<h1>לא נמצא</h1><p><a href="#home">חזרה לדף הבית</a></p>`;
 
 /* ---------------- modal ---------------- */
+// two-step delete without browser dialogs
+function confirmDel(btn) { if (btn.dataset.armed) return true; btn.dataset.armed = '1'; btn.textContent = 'בטוח? ללחוץ שוב'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = '✕'; } }, 3000); return false; }
 function openModal(html) { const m = $('#modal'); m.innerHTML = `<div class="box" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; }
 function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 function pickCard(posN) {
@@ -414,7 +488,7 @@ document.addEventListener('click', e => {
   const ask = e.target.closest('#askme,#askme2,[data-send]'); if (ask) { if (ask.dataset.send) sendEtgar(ask.dataset.send); else askEtgar(); return; }
   const lk = e.target.closest('[data-look],[data-lookstep],[data-lookoff]');
   if (lk) { if (lk.dataset.look) lookStep(lk.dataset.look, 0, true); else if (lk.dataset.lookstep) lookStep(state.look.id, +lk.dataset.lookstep, false); else lookOff(lk.textContent.includes('שיעור')); return; }
-  const t = e.target.closest('[data-tab],[data-filter],[data-spread],[data-pos],[data-pick],[data-unpick],[data-close],[data-ans],#nextq,#draw,#clear,#go,#ai,#mkwords');
+  const t = e.target.closest('[data-tab],[data-filter],[data-spread],[data-pos],[data-pick],[data-unpick],[data-close],[data-ans],[data-delp],[data-me],#addp,#nextq,#draw,#clear,#go,#ai,#mkwords,#savep');
   if (!t) { if (e.target.id === 'modal') closeModal(); return; }
   if (t.dataset.tab) { state.tab = t.dataset.tab; const y = scrollY; route(); scrollTo(0, y); return; }
   if (t.dataset.filter) { state.filter = t.dataset.filter; route(); return; }
@@ -446,6 +520,16 @@ document.addEventListener('click', e => {
     return;
   }
   if (t.id === 'nextq') { route(); return; }
+  if (t.id === 'savep') {
+    const o = { name: $('#nn').value.trim(), date: $('#nd').value, time: $('#nt').value, city: $('#nc').value };
+    if (!o.date) { $('#nd').focus(); return; }
+    const nid = savePerson(o), f = state.newFor;
+    if (f === 'who' || f === 'cwho') store.set('me', nid); else state.partner = nid;
+    closeModal(); route(); return;
+  }
+  if (t.dataset.me) { store.set('me', t.dataset.me); if (state.partner === t.dataset.me) state.partner = null; route(); return; }
+  if (t.id === 'addp') { personModal('cwho'); return; }
+  if (t.dataset.delp) { if (confirmDel(t)) { removePerson(t.dataset.delp); route(); } return; }
   if (t.id === 'clear') { state.placed = {}; route(); return; }
   if (t.id === 'go') { state.question = $('#qq')?.value || ''; renderInterpretation(); return; }
   if (t.id === 'ai') { state.question = $('#qq')?.value || ''; aiReading(); return; }
@@ -455,12 +539,19 @@ document.addEventListener('change', e => {
   const id = e.target.id;
   if (['pn', 'pd', 'pt', 'pc', 'cn', 'cd', 'ct', 'cc'].includes(id)) {
     const map = { pn: 'name', cn: 'name', pd: 'date', cd: 'date', pt: 'time', ct: 'time', pc: 'city', cc: 'city' };
-    const I = profileInput(); I[map[id]] = e.target.value; store.set('profile', I);
+    updateMe(map[id], e.target.value);
     state.question = $('#qq')?.value || state.question; route();
   }
+  if (id === 'who' || id === 'partner' || id === 'cp' || id === 'cwho') {
+    state.question = $('#qq')?.value || state.question;
+    if (e.target.value === '__new') { personModal(id); return; }
+    if (id === 'who' || id === 'cwho') store.set('me', e.target.value); else state.partner = e.target.value || null;
+    route();
+  }
+  if (id === 'lovechk') { state.love = e.target.checked; state.question = $('#qq')?.value || state.question; route(); }
   if (id === 'photo' && e.target.files[0]) recognize(e.target.files[0]);
 });
-document.addEventListener('input', e => { if (e.target.id === 'askt' || e.target.id === 'askn') { const p = $('#askpre'); if (p) p.textContent = spreadText($('#askt').value.trim(), $('#askn').value.trim()); return; } if (e.target.id === 'qq') { state.question = e.target.value; const c = $('#qcheck'); if (c) c.innerHTML = qcheckHTML(state.question); return; } if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
+document.addEventListener('input', e => { if (e.target.id === 'askt' || e.target.id === 'askn') { const p = $('#askpre'); if (p) p.textContent = spreadText($('#askt').value.trim(), $('#askn').value.trim()); return; } if (e.target.id === 'qq') { const was = loveOn(); state.question = e.target.value; if (was !== loveOn()) { const pos = e.target.selectionStart, y = scrollY; route(); scrollTo(0, y); const q = $('#qq'); q.focus(); q.setSelectionRange(pos, pos); return; } const c = $('#qcheck'); if (c) c.innerHTML = qcheckHTML(state.question); return; } if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 addEventListener('hashchange', () => { state.tab = 'lesson'; route(); scrollTo(0, 0); $('#app').focus({ preventScroll: true }); });
 sky($('#sky'));

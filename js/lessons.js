@@ -103,7 +103,7 @@ const MQ = {
   m18: 'מה אני לא רואה בבירור כרגע?', m19: 'מה מביא לי שמחה ובהירות?', m20: 'לאיזו קריאה פנימית אני לא עונה?', m21: 'מה הושלם, ומה המסע הבא?',
 };
 // spread practice woven into the major lessons
-const MSPREAD = { m03: 'shem', m07: 'horseshoe', m09: 'words', m11: 'gypsy', m14: 'star', m17: 'star', m21: 'p21' };
+const MSPREAD = { m03: 'shem', m07: 'horseshoe', m09: 'words', m10: 'bday', m11: 'gypsy', m14: 'star', m17: 'star', m21: 'p21' };
 
 export const LESSONS = [
   { id: 'fire', title: 'אש · המוטות', sub: 'אס עד עשר · פריסת שאלה · דגשים לבחירת השאלה', text: COURSE.suitIntro.w, pre: COURSE.intro, preTitle: 'פתיחת הקורס', numerology: true, cards: ids('w', 1, 10), el: 'fire', q: 'basics', spread: 'shem', src: true },

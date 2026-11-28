@@ -14,7 +14,7 @@ export function coreMeaning(card) {
 
 const POS_HINT = {
   now: 'כרגע', past: 'מהעבר', process: 'הדרך', end: 'לאן זה מוביל', warn: 'אזהרה', inner: 'בלא מודע',
-  outer: 'במודע', heart: 'בעומק', future: 'בהמשך', hopes: 'ציפייה או פחד', world: 'מבחוץ', topic: 'הנושא', word: 'מילה', final: 'תשובה',
+  outer: 'במודע', heart: 'בעומק', future: 'בהמשך', hopes: 'ציפייה או פחד', world: 'מבחוץ', topic: 'הנושא', word: 'מילה', final: 'תשובה', month: 'החודש',
 };
 
 function numberWord(n) { return n === 1 ? 'אסים' : `${n}`; }
@@ -92,6 +92,14 @@ export function interpret(spread, placed, opts = {}) {
     const last = per[per.length - 1];
     insights.push({ t: 'תשובה סופית', d: `${last.card.name}: ${last.card.pol > 0 ? 'נוטה ל"כן" (כשהתנאים שעלו בפתיחה מתקיימים).' : last.card.pol < 0 ? 'נוטה ל"לא" כרגע, או "לא בדרך הזו".' : 'לא חד משמעי. התשובה תלויה בדרך ובבחירות.'}` });
     insights.push({ t: 'מילת השאלה', d: `הקלף הראשון (${per[0].card.name}) מראה מאיזה מקום נשאלת השאלה, וזה שופך אור על כל הסוגיה.` });
+  }
+  if (spread.id === 'bday') {
+    const th = per.find(p => p.pos.n === 13), wr = per.find(p => p.pos.n === 14);
+    if (th) insights.unshift({ t: 'נושא השנה', d: `${th.card.name}: ${th.card.kw}. זה הקלף שקוראים ראשון, והוא צובע את כל החודשים.` });
+    if (wr) insights.splice(th ? 1 : 0, 0, { t: 'ממה להיזהר השנה', d: `${wr.card.name}: ${wr.card.shadow}.` });
+    const months = per.filter(p => p.pos.kind === 'month');
+    const strong = months.filter(p => p.card.arc === 'major');
+    if (strong.length) insights.push({ t: 'חודשים משמעותיים', d: `${strong.map(p => `${p.pos.name} (${p.card.name})`).join(', ')}: חודשים עם קלף מהארקנה הגבוהה, שבהם קורה משהו מהותי.` });
   }
   if (spread.id === 'p21') {
     const topic = per.find(p => p.pos.kind === 'topic');

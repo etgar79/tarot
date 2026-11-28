@@ -217,3 +217,14 @@ main:focus,main:focus-visible{outline:none}
 .herologo{width:240px;height:240px;border-radius:22px;box-shadow:0 18px 40px var(--shadow);margin-bottom:18px;animation:float 7s ease-in-out infinite}
 @media(max-width:600px){.herologo{width:200px;height:200px;margin-inline:auto}}
 .brand .by{font-size:.72em;color:var(--mute)}
+
+.slot.cross{rotate:90deg}.slot.cross .lbl{rotate:-90deg;top:auto;margin:0}
+.people{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
+.pchip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:#fff;overflow:hidden}
+.pchip button{border:0;background:none;padding:8px 14px;font:inherit;color:var(--ink);cursor:pointer;min-height:40px}
+.pchip .x{padding:8px 10px;color:var(--mute);font-size:13px}
+.pchip.on{border-color:var(--gold);background:#fff1e3;box-shadow:0 0 0 2px #d9581c33}
+.pchip.on button:first-child{font-weight:700}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;cursor:pointer}
+.lovebox{border-top:1px dashed var(--line);margin-top:12px}
+.ins small{font-size:13px;margin-inline-start:6px}
