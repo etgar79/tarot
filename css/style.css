@@ -272,3 +272,25 @@ mark{background:#f6b42a55;color:inherit;border-radius:3px;padding:0 2px}
 @media(max-width:600px){.jstrip img:nth-child(n+5){display:none}}
 .form .chk input{width:20px;height:20px;min-height:0;flex:none;margin:0}.form .chk{flex-direction:row}
 @media(max-width:600px){.tabs{flex:1 1 100%;order:3}.tabs a{flex:none}.top{padding-bottom:6px}}
+/* photo */
+.slot.rev .face img{rotate:180deg}.slot.rev .lbl::after{content:" · הפוך"}
+#modal .box.wide{max-width:min(1100px,96vw);width:96vw}
+.phgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start;margin-top:12px}
+.phwrap{position:relative;border-radius:12px;overflow:hidden;line-height:0;background:#000}
+.phwrap img{width:100%;height:auto;display:block}
+.phwrap.tap{cursor:crosshair}
+.phwrap .mk{position:absolute;translate:-50% -50%;border:2.5px solid var(--gold2);border-radius:6px;box-shadow:0 0 0 2px #0006;pointer-events:none}
+.phwrap .mk.lying{rotate:90deg}.phwrap .mk.low{border-color:var(--red);border-style:dashed}
+.phwrap .mk b{position:absolute;top:-12px;right:-12px;min-width:24px;height:24px;border-radius:12px;background:var(--gold);color:#fff;font:700 14px/24px Assistant;text-align:center;rotate:0deg}
+.phwrap .scan{position:absolute;inset:0;background:linear-gradient(180deg,transparent 0,#f6b42a55 50%,transparent 100%);background-size:100% 30%;background-repeat:no-repeat;animation:scan 1.6s linear infinite}
+@keyframes scan{from{background-position:0 -30%}to{background-position:0 130%}}
+.phside .phrows{max-height:52vh;overflow:auto;margin:10px 0;display:grid;gap:8px}
+.phrow{display:grid;grid-template-columns:28px 44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.phrow .pn{width:26px;height:26px;border-radius:13px;background:var(--gold);color:#fff;text-align:center;font-weight:700;line-height:26px}
+.phrow img{width:44px;aspect-ratio:7/12;object-fit:cover;border-radius:4px}.phrow img.rev{rotate:180deg}
+.phrow select{width:100%;min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--soft);font-size:15px;margin:2px 0}
+.phrow .chips{gap:4px}.phrow .chipbtn{padding:4px 10px;min-height:30px;font-size:13px}
+.phrow .chk{margin-top:4px;font-size:14px}.phrow .chk input{width:18px;height:18px}
+.phside .fld select{width:100%;min-height:42px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-size:16px}
+@media(max-width:760px){.phgrid{grid-template-columns:1fr}.phside .phrows{max-height:none}}
+#phsize{accent-color:var(--gold);width:100%}.phside .phrows{max-height:44vh}

@@ -43,6 +43,7 @@ export default {
         if (!Array.isArray(b.cards) || !b.cards.length || b.cards.length > 23) return json({ error: 'bad cards' }, 400, h);
         const user = `פריסה: ${b.spread?.name}\n${b.spread?.about || ''}\n\nשאלה/נושא: ${b.question || '(ללא שאלה – תמונת מצב)'}\n\n` +
           (b.profile ? `השואל/ת: שמש ב${b.profile.sun}, ירח ב${b.profile.moon}${b.profile.asc ? `, אופק ${b.profile.asc}` : ''}, מספר גורל ${b.profile.lifePath}${b.profile.nameNumber ? `, מספר השם ${b.profile.nameNumber}` : ''}, שנה אישית ${b.profile.personalYear}.\n\n` : '') +
+          (b.couple ? `שאלה על זוגיות. בן/בת הזוג: שמש ב${b.couple.partner.sun}, ירח ב${b.couple.partner.moon}, נוגה ב${b.couple.partner.venus}, מאדים ב${b.couple.partner.mars}, מספר גורל ${b.couple.partner.lifePath}.\nמה זורם בין המפות:\n${(b.couple.strengths || []).map(x => '- ' + x).join('\n')}\nהאתגרים:\n${(b.couple.challenges || []).map(x => '- ' + x).join('\n')}\nנומרולוגיה של הזוג:\n${(b.couple.numerology || []).map(x => '- ' + x).join('\n')}\nשלב/י את האתגרים של הזוג בקריאה, בעדינות ובלי גזרות.\n\n` : '') +
           `תובנות שהופקו לפי כללי הלימוד:\n${(b.insights || []).map(i => `- ${i.t}: ${i.d}`).join('\n')}\n\nהקלפים:\n` +
           b.cards.map((c, i) => `${i + 1}. מיקום "${c.position}" (${c.positionMeaning}) — ${c.card} / ${c.en}\n   מילות מפתח: ${c.keywords} | צל: ${c.shadow} | אסטרולוגיה: ${c.astro}\n   יונג: ${c.jung}\n   מהשיעור: ${String(c.lesson || '').slice(0, 1600)}`).join('\n\n');
         const text = await claude(env, { max_tokens: 1800, system: SYSTEM, messages: [{ role: 'user', content: user }] });
@@ -51,11 +52,28 @@ export default {
       if (path.endsWith('/recognize')) {
         if (!b.image || b.image.length > 7_000_000) return json({ error: 'image missing or too large' }, 400, h);
         const list = (b.cards || []).map(([id, en, he]) => `${id} = ${en} (${he})`).join('\n');
-        const prompt = `בתמונה פריסת קלפי טארוט Rider-Waite (${b.spread || ''}, ${b.count || '?'} מקומות). זהה/י כל קלף גלוי.\nסדר: לפי סדר הפריסה כפי שהוא נראה, מימין לשמאל ומלמעלה למטה, אלא אם הפריסה מספרת אחרת.\nהחזר/י JSON בלבד בצורה {"ids":["m00","w05",...]} עם המזהים מהרשימה:\n${list}`;
-        const text = await claude(env, { max_tokens: 400, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: b.mediaType || 'image/jpeg', data: b.image } }, { type: 'text', text: prompt }] }] });
+        const spreads = (b.spreads || []).map(s => `${s.id}: ${s.name} (${s.count} קלפים)`).join('\n');
+        const prompt = `בתמונה קלפי טארוט מחפיסת Rider-Waite-Smith מונחים על משטח.
+זהה/י כל קלף שפניו גלויים. לכל קלף החזר/י:
+- id: המזהה מהרשימה למטה
+- reversed: true אם הקלף הפוך (הכותרת/המספר בצד התחתון, הדמות הפוכה) ביחס לצופה
+- x, y: מרכז הקלף בתמונה, כשבר בין 0 ל-1 (x=0 שמאל, y=0 למעלה)
+- w, h: רוחב וגובה הקלף כשבר מהתמונה
+- lying: true אם הקלף מונח לרוחב (מסובב 90 מעלות, כמו קלף חוצה)
+- conf: ביטחון בין 0 ל-1
+קלפים הפוכים על הגב (רואים רק את הגב) לא מחזירים.
+נחש/י גם איזו פריסה זו מהרשימה, לפי מספר הקלפים והצורה:
+${spreads}
+החזר/י JSON בלבד: {"spread":"star","cards":[{"id":"m00","reversed":false,"x":0.5,"y":0.3,"w":0.1,"h":0.17,"lying":false,"conf":0.9}]}
+מזהי הקלפים:
+${list}`;
+        const text = await claude(env, { max_tokens: 2500, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: b.mediaType || 'image/jpeg', data: b.image } }, { type: 'text', text: prompt }] }] });
         const m = text.match(/\{[\s\S]*\}/);
-        const ids = m ? (JSON.parse(m[0]).ids || []) : [];
-        return json({ ids }, 200, h);
+        let out = { spread: null, cards: [] };
+        try { out = JSON.parse(m[0]); } catch { }
+        const valid = new Set((b.cards || []).map(c => c[0]));
+        const cards = (out.cards || []).filter(c => valid.has(c.id)).map(c => ({ id: c.id, reversed: !!c.reversed, lying: !!c.lying, x: +c.x || 0, y: +c.y || 0, w: +c.w || 0.1, h: +c.h || 0.17, conf: +c.conf || 0.5 }));
+        return json({ spread: out.spread || null, cards, ids: cards.map(c => c.id) }, 200, h);
       }
       return json({ error: 'not found' }, 404, h);
     } catch (e) {

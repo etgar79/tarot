@@ -22,9 +22,10 @@ function numberWord(n) { return n === 1 ? 'אסים' : `${n}`; }
 export function interpret(spread, placed, opts = {}) {
   // placed: [{pos, id}] ; opts.profile from astro.profile ; opts.question
   const items = placed.filter(p => p.id).map(p => ({ ...p, card: byId[p.id] }));
-  const per = items.map(({ pos, card }) => {
+  const per = items.map(({ pos, card, rev }) => {
     let main = card.kw;
     let note = '';
+    if (rev) { main = `${card.shadow} (הקלף יצא הפוך)`; note = 'קלף הפוך: האנרגיה שלו חסומה, פנימית או מתעכבת. קוראים קודם את הצל, ושואלים מה מונע מהאור שלו לצאת.'; }
     if (pos.kind === 'warn') {
       main = card.shadow;
       if (card.num === 1 && card.arc === 'minor') note = 'אס במקום של "ממה להיזהר" אומר שזה לא הזמן להתחיל משהו חדש בתחום הזה (מהשיעור).';

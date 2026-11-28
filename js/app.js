@@ -10,6 +10,7 @@ import { coupleReport, isLoveQuestion } from './couple.js';
 import * as LR from './learn.js';
 import { renderShare, shareBlob } from './share.js';
 import * as TTS from './tts.js';
+import { initPhoto, openPhoto, photoClick, photoChange } from './photo.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -229,7 +230,7 @@ function reading() {
   const sigId = s.significator && P?.sunSign ? P.sunSign.royal : null;
   const slots = s.positions.map(p => {
     const id = state.placed[p.n]; const c = id && byId[id];
-    return `<button class="slot ${c ? 'filled' : ''} ${p.cross ? 'cross' : ''}" style="left:${p.x}%;top:${p.y}%;--w:${w}%" data-pos="${p.n}" title="${esc(p.name)}${p.desc ? ': ' + esc(p.desc) : ''}"><span class="fc"><span class="back"></span><span class="face">${c ? `<img src="${c.img}" alt="${esc(c.name)}">` : ''}</span></span><span class="num">${c ? '' : p.n}</span><span class="lbl">${esc(p.name)}</span></button>`;
+    return `<button class="slot ${c ? 'filled' : ''} ${p.cross ? 'cross' : ''} ${c && state.rev?.[p.n] ? 'rev' : ''}" style="left:${p.x}%;top:${p.y}%;--w:${w}%" data-pos="${p.n}" title="${esc(p.name)}${p.desc ? ': ' + esc(p.desc) : ''}"><span class="fc"><span class="back"></span><span class="face">${c ? `<img src="${c.img}" alt="${esc(c.name)}">` : ''}</span></span><span class="num">${c ? '' : p.n}</span><span class="lbl">${esc(p.name)}</span></button>`;
   }).join('') + (sigId ? `<div class="slot filled sig" style="left:91%;top:70%;--w:${w}%" title="קלף המזל של השואל"><span class="fc"><span class="back"></span><span class="face"><img src="${byId[sigId].img}" alt=""></span></span><span class="lbl">קלף המזל</span></div>` : '');
   const filled = s.positions.filter(p => state.placed[p.n]).length;
   return `<h1>פריסה ופיענוח</h1>
@@ -243,7 +244,7 @@ function reading() {
       <div class="boardwrap"><div class="board ${many ? 'many' : ''}" id="board" style="aspect-ratio:${s.aspect || '16/10'}">${slots}</div></div>${many ? '<p class="note phone-only">אפשר לגלול את הלוח הצידה</p>' : ''}
       <div class="row" style="margin-top:14px">
         <button class="btn solid" id="draw">ערבב ושלוף</button>
-        <label class="btn" for="photo" style="cursor:pointer">העלאת צילום פריסה</label><input id="photo" type="file" accept="image/*" hidden>
+        <button class="btn" id="photobtn">📷 צילום פריסה</button>
         <button class="btn" id="clear">נקה</button>
         <span class="note">${filled}/${s.positions.length} קלפים · לחיצה על מקום בוחרת קלף ידנית</span>
       </div>
@@ -265,7 +266,7 @@ function reading() {
 
 function renderInterpretation() {
   const s = currentSpread(), P = getProfile();
-  const placed = s.positions.map(p => ({ pos: p, id: state.placed[p.n] }));
+  const placed = s.positions.map(p => ({ pos: p, id: state.placed[p.n], rev: !!state.rev?.[p.n] }));
   const r = interpret(s, placed, { profile: P, question: state.question });
   $('#out').innerHTML = `<div class="panel fadein" style="margin-top:22px"><h2>הפיענוח</h2><p class="ins"><b>תמונה כללית</b>${esc(r.summary)}</p>
    <h3>מה הלימוד אומר על הפתיחה</h3>${r.insights.map(i => `<div class="ins"><b>${esc(i.t)}</b>${esc(i.d)}</div>`).join('')}
@@ -310,7 +311,7 @@ async function aiReading() {
   const box = $('#aiout') || (renderInterpretation(), $('#aiout'));
   if (!WORKER_URL) { box.innerHTML = `<div class="panel" style="margin-top:16px"><h3>פיענוח AI עוד לא מחובר</h3><p class="note">כדי להפעיל פיענוח עמוק וזיהוי קלפים מצילום, צריך להקים את ה-Worker הקטן (התיקייה worker בפרויקט) ולהכניס את הכתובת שלו בקובץ js/config.js. עד אז, הפיענוח לפי הלימוד עובד במלואו.</p></div>`; return; }
   box.innerHTML = `<div class="panel" style="margin-top:16px"><h3>פיענוח עמוק</h3><p class="note">הקלפים מדברים… ✶</p></div>`;
-  const cards = s.positions.filter(p => state.placed[p.n]).map(p => { const c = byId[state.placed[p.n]]; return { position: p.name, positionMeaning: p.desc || '', card: c.name, en: c.en, keywords: c.kw, shadow: c.shadow, lesson: (c.lessons[0]?.text || c.extra).slice(0, 1600), jung: c.jung, astro: c.astro }; });
+  const cards = s.positions.filter(p => state.placed[p.n]).map(p => { const c = byId[state.placed[p.n]]; return { position: p.name, positionMeaning: p.desc || '', card: c.name + (state.rev?.[p.n] ? ' (יצא הפוך)' : ''), en: c.en, keywords: c.kw, shadow: c.shadow, lesson: (c.lessons[0]?.text || c.extra).slice(0, 1600), jung: c.jung, astro: c.astro }; });
   const rules = interpret(s, s.positions.map(p => ({ pos: p, id: state.placed[p.n] })), { profile: P });
   try {
     const res = await fetch(WORKER_URL.replace(/\/$/, '') + '/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ spread: { name: s.name, about: s.about }, cards, question: state.question || '', profile: P ? { sun: P.sunSign.he, moon: P.moonSign.he, asc: P.ascSign?.he, lifePath: P.lifePath, nameNumber: P.nameNumber, personalYear: P.personalYear } : null, insights: rules.insights, couple: (() => { const P2 = loveOn() && state.partner ? profOf(personById(state.partner)) : null; if (!P || !P2) return null; const c = coupleReport(P, P2, COURSE.numerology); return { partner: { sun: P2.sunSign.he, moon: P2.moonSign.he, venus: P2.venusSign.he, mars: P2.marsSign.he, lifePath: P2.lifePath }, strengths: c.good.map(i => i.t + ': ' + i.d), challenges: c.hard.map(i => i.t + ': ' + i.d), numerology: c.num.map(i => i.t + ': ' + i.d) }; })() }) });
@@ -319,18 +320,6 @@ async function aiReading() {
   } catch (e) { box.innerHTML = `<div class="panel" style="margin-top:16px"><p>לא הצלחתי להתחבר לשירות הפיענוח (${esc(e.message)}).</p></div>`; }
 }
 
-async function recognize(file) {
-  if (!WORKER_URL) { openModal(`<h3>זיהוי מצילום</h3><p>זיהוי קלפים מתמונה עובד דרך ה-Worker (פרטים ב-README). עד שיוגדר, אפשר ללחוץ על כל מקום בלוח ולבחור את הקלף.</p><button class="btn" data-close>סגור</button>`); return; }
-  const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(file); });
-  openModal(`<h3>מזהה את הקלפים בתמונה…</h3><p class="note">זה לוקח כמה שניות.</p>`);
-  try {
-    const s = currentSpread();
-    const res = await fetch(WORKER_URL.replace(/\/$/, '') + '/recognize', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: b64, mediaType: file.type || 'image/jpeg', count: s.positions.length, spread: s.name, cards: CARDS.map(c => [c.id, c.en, c.name]) }) });
-    const j = await res.json(); if (!res.ok) throw new Error(j.error || res.status);
-    (j.ids || []).forEach((id, i) => { if (byId[id] && s.positions[i]) state.placed[s.positions[i].n] = id; });
-    closeModal(); route();
-  } catch (e) { openModal(`<p>הזיהוי נכשל (${esc(e.message)}). אפשר לבחור את הקלפים ידנית.</p><button class="btn" data-close>סגור</button>`); }
-}
 
 
 /* ---------------- question checker ---------------- */
@@ -369,7 +358,7 @@ function saveJournal() {
   const s = currentSpread(), P = getProfile();
   const placed = s.positions.map(p => ({ pos: p, id: state.placed[p.n] }));
   const r = interpret(s, placed, { profile: P, question: state.question });
-  const e = { id: 'j' + Date.now().toString(36), ts: Date.now(), spread: s.id, spreadName: s.name, question: state.question || '', words: state.words, placed: { ...state.placed },
+  const e = { id: 'j' + Date.now().toString(36), ts: Date.now(), spread: s.id, spreadName: s.name, question: state.question || '', words: state.words, placed: { ...state.placed }, rev: { ...(state.rev || {}) },
     pos: s.positions.filter(p => state.placed[p.n]).map(p => [p.n, p.name]), me: meId(), partner: loveOn() ? state.partner : null, summary: r.summary, note: '', outcome: '' };
   const j = journalList(); j.unshift(e); store.set('journal', j); state.savedJ = e.id; return e.id;
 }
@@ -581,6 +570,8 @@ function route() {
 document.addEventListener('click', e => {
   const aq = e.target.closest('[data-askq]'); if (aq) { state.question = aq.dataset.askq; return; }
   const ask = e.target.closest('#askme,#askme2,[data-send]'); if (ask) { if (ask.dataset.send) sendEtgar(ask.dataset.send); else askEtgar(); return; }
+  if (e.target.closest('#modal') && photoClick(e)) return;
+  if (e.target.closest('#photobtn')) { openPhoto(); return; }
   const rb = e.target.closest('[data-read]'); if (rb) { const el = $(rb.dataset.read); const res = TTS.toggle(el ? el.innerText : '', rb); if (res === 'novoice' && !rb.nextElementSibling) rb.insertAdjacentHTML('afterend', '<span class="note">לא נמצא קול בעברית במכשיר הזה. בטלפון (אנדרואיד/אייפון) ובאדג\' בדרך כלל יש.</span>'); return; }
   const ib = e.target.closest('#installbtn'); if (ib) { installEvt?.prompt(); installEvt?.userChoice.then(() => { installEvt = null; route(); }); return; }
   const lt = e.target.closest(LR.LEARN_SEL); if (lt && LR.onClick(lt, route)) return;
@@ -591,9 +582,9 @@ document.addEventListener('click', e => {
   if (!t) { if (e.target.id === 'modal') closeModal(); return; }
   if (t.dataset.tab) { state.tab = t.dataset.tab; const y = scrollY; route(); scrollTo(0, y); return; }
   if (t.dataset.filter) { state.filter = t.dataset.filter; route(); return; }
-  if (t.dataset.spread) { state.spread = t.dataset.spread; state.placed = {}; history.replaceState(null, '', '#reading-' + t.dataset.spread); route(); return; }
+  if (t.dataset.spread) { state.spread = t.dataset.spread; state.placed = {}; state.rev = {}; history.replaceState(null, '', '#reading-' + t.dataset.spread); route(); return; }
   if (t.dataset.pos) { pickCard(+t.dataset.pos); return; }
-  if (t.dataset.pick) { state.savedJ = null; state.placed[state.pickPos] = t.dataset.pick; closeModal(); route(); return; }
+  if (t.dataset.pick) { state.savedJ = null; if (state.rev) delete state.rev[state.pickPos]; state.placed[state.pickPos] = t.dataset.pick; closeModal(); route(); return; }
   if (t.dataset.unpick) { delete state.placed[+t.dataset.unpick]; closeModal(); route(); return; }
   if ('close' in t.dataset) { closeModal(); return; }
   if (t.dataset.ans) {
@@ -630,7 +621,7 @@ document.addEventListener('click', e => {
   if (t.id === 'nextq') { route(); return; }
   if (t.id === 'savej') { if (!state.savedJ) saveJournal(); t.textContent = '✓ נשמר ביומן'; t.insertAdjacentHTML('afterend', ' <a class="btn ghost" href="#journal">ליומן</a>'); return; }
   if (t.id === 'sharei') { shareReading(); return; }
-  if (t.dataset.jopen) { const e = journalList().find(x => x.id === t.dataset.jopen); if (e) { state.spread = e.spread; state.placed = { ...e.placed }; state.question = e.question; state.words = e.words || []; if (e.me) store.set('me', e.me); state.partner = e.partner; state.love = !!e.partner; state.savedJ = e.id; location.hash = '#reading-' + e.spread; setTimeout(() => { route(); renderInterpretation(); }, 50); } return; }
+  if (t.dataset.jopen) { const e = journalList().find(x => x.id === t.dataset.jopen); if (e) { state.spread = e.spread; state.placed = { ...e.placed }; state.rev = { ...(e.rev || {}) }; state.question = e.question; state.words = e.words || []; if (e.me) store.set('me', e.me); state.partner = e.partner; state.love = !!e.partner; state.savedJ = e.id; location.hash = '#reading-' + e.spread; setTimeout(() => { route(); renderInterpretation(); }, 50); } return; }
   if (t.dataset.jdel) { if (confirmDel(t)) { store.set('journal', journalList().filter(x => x.id !== t.dataset.jdel)); location.hash = '#journal'; } return; }
   if (t.dataset.useq) { state.question = t.dataset.useq; const y = scrollY; route(); scrollTo(0, y); return; }
   if (t.id === 'coachbtn') { state.question = $('#qq')?.value || state.question; openModal(coachHTML()); return; }
@@ -646,7 +637,7 @@ document.addEventListener('click', e => {
   if (t.dataset.me) { store.set('me', t.dataset.me); if (state.partner === t.dataset.me) state.partner = null; route(); return; }
   if (t.id === 'addp') { personModal('cwho'); return; }
   if (t.dataset.delp) { if (confirmDel(t)) { removePerson(t.dataset.delp); route(); } return; }
-  if (t.id === 'clear') { state.placed = {}; state.savedJ = null; route(); return; }
+  if (t.id === 'clear') { state.placed = {}; state.rev = {}; state.savedJ = null; route(); return; }
   if (t.id === 'go') { state.question = $('#qq')?.value || ''; renderInterpretation(); return; }
   if (t.id === 'ai') { state.question = $('#qq')?.value || ''; aiReading(); return; }
   if (t.id === 'mkwords') { state.wq = $('#wq').value; state.words = state.wq.split(/\s+/).filter(Boolean).slice(0, 6); state.placed = {}; route(); return; }
@@ -654,6 +645,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const id = e.target.id;
   if (LR.onChange(e.target, route)) return;
+  if (e.target.closest('#modal') && photoChange(e.target)) return;
   if (['pn', 'pd', 'pt', 'pc', 'cn', 'cd', 'ct', 'cc'].includes(id)) {
     const map = { pn: 'name', cn: 'name', pd: 'date', cd: 'date', pt: 'time', ct: 'time', pc: 'city', cc: 'city' };
     updateMe(map[id], e.target.value);
@@ -666,11 +658,22 @@ document.addEventListener('change', e => {
     route();
   }
   if (id === 'lovechk') { state.love = e.target.checked; state.question = $('#qq')?.value || state.question; route(); }
-  if (id === 'photo' && e.target.files[0]) recognize(e.target.files[0]);
 });
 document.addEventListener('input', e => { if (e.target.id === 'cx') { coach.x = e.target.value; const r = coachQ(), sp = SPREADS.find(x => x.id === r.sp); $('#cprev').innerHTML = `<b>השאלה המוצעת</b><span style="font-size:20px">${esc(r.q)}</span><br><small class="mute">פריסה מתאימה: ${esc(sp.name)}</small>`; return; } if (e.target.dataset.jid) { updateJournal(e.target.dataset.jid, e.target.id === 'jnote' ? 'note' : 'outcome', e.target.value); return; } if (e.target.id === 'askt' || e.target.id === 'askn') { const p = $('#askpre'); if (p) p.textContent = spreadText($('#askt').value.trim(), $('#askn').value.trim()); return; } if (e.target.id === 'qq') { const was = loveOn(); state.question = e.target.value; if (was !== loveOn()) { const pos = e.target.selectionStart, y = scrollY; route(); scrollTo(0, y); const q = $('#qq'); q.focus(); q.setSelectionRange(pos, pos); return; } const c = $('#qcheck'); if (c) c.innerHTML = qcheckHTML(state.question); return; } if (e.target.id === 'sq') { LR.searchState.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#sq'); q.focus(); q.setSelectionRange(pos, pos); return; } if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 addEventListener('hashchange', () => { state.tab = 'lesson'; route(); scrollTo(0, 0); $('#app').focus({ preventScroll: true }); });
+initPhoto({ CARDS, byId, SPREADS, WORKER_URL, openModal, closeModal, state,
+  positionsFor(id, n) {
+    if (id === 'words') { if (n < 2 || n > 7) return null; return Array.from({ length: n }, (_, i) => ({ n: i + 1, name: i === n - 1 ? 'תשובה סופית' : `מילה ${i + 1}`, x: n === 1 ? 50 : 92 - i * (84 / (n - 1)), y: 48 })); }
+    if (id === 'bday') return bdayPositions();
+    return SPREADS.find(s => s.id === id)?.positions || null;
+  },
+  apply(id, placed, rev) {
+    state.spread = id; state.placed = placed; state.rev = rev; state.savedJ = null;
+    if (id === 'words') { const n = Object.keys(placed).length; state.words = (state.words?.length === n - 1 ? state.words : Array.from({ length: n - 1 }, (_, i) => `מילה ${i + 1}`)); }
+    closeModal(); history.replaceState(null, '', '#reading-' + id); route();
+    $('#board')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } });
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if ((location.hash || '#home').startsWith('#home')) route(); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
