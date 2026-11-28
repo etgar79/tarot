@@ -104,7 +104,7 @@ function cardPage(id, tab = 'lesson', ctx = null) {
   const tabs = [['lesson', 'מהשיעור'], ['jung', 'יונג וארכיטיפים'], ['astro', 'אסטרולוגיה'], ['num', 'נומרולוגיה']].filter(t => t[0] !== 'num' || numText(c));
   let content = '';
   if (tab === 'lesson') {
-    content = c.lessons.length ? `<div class="text">${para(c.lessons[0].text)}</div>` + c.lessons.slice(1).map(l => `<details class="panel" style="margin-top:18px"><summary>גרסה נוספת מהשיעורים</summary><div class="text" style="margin-top:10px">${para(l.text)}</div></details>`).join('')
+    content = c.lessons.length ? `<div class="text">${para(c.lessons[0].text)}</div>` + c.lessons.slice(1).map(l => `<details class="panel" style="margin-top:18px"><summary>גרסה נוספת · ${esc(l.src)}</summary><div class="text" style="margin-top:10px">${para(l.text)}</div></details>`).join('')
       : `<p><span class="chip sup">תוכן משלים · השיעור על הקלף הזה לא נמצא במיילים</span></p><div class="text">${para(c.extra)}</div>`;
   } else if (tab === 'jung') {
     content = `<div class="text">${para(c.jung)}</div>` + (suit ? `<p class="ins"><b>פונקציית ${esc(suit.jung)} (יונג) · יסוד ה${esc(suit.el)}</b>בשיעור הראשון: "גם אצל יונג יש חלוקת האדם ל-4 טיפוסים שונים: אינטואיטיבי, רגשי, שכלי, פיסי". כל סדרה בטארוט מקבילה לאחד מהם.</p>` : `<p class="ins"><b>מסע האינדיבידואציה</b>קלף ${c.num} מתוך 22 תחנות במסע של השוטה, מהאפס אל העולם.</p>`) + `<p class="note">לשאלת התבוננות (דמיון פעיל, בשיטת יונג): הסתכל/י על הקלף דקה בשקט. איזו דמות בו מושכת אותך? מה היא הייתה אומרת לך אילו דיברה?</p>`;
