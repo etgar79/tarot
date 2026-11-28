@@ -249,3 +249,25 @@ main:focus,main:focus-visible{outline:none}
 mark{background:#f6b42a55;color:inherit;border-radius:3px;padding:0 2px}
 @media(max-width:700px){.flash{grid-template-columns:1fr}.fcard{max-width:260px;margin:auto}.pairview{grid-template-columns:1fr 1fr}.pairview>div{grid-column:1/-1}.boxes{grid-template-columns:repeat(4,1fr)}}
 .pairsel>div{flex:1;min-width:180px}
+/* shuffle & deal */
+.shuffle{position:absolute;left:50%;top:50%;width:clamp(48px,9%,90px);aspect-ratio:7/12;translate:-50% -50%;z-index:5;pointer-events:none}
+.shuffle i{position:absolute;inset:0;border-radius:7px;background:#3b2352 url("../img/back.svg") center/cover;border:1.5px solid var(--gold);box-shadow:0 6px 16px #3b235244;transform-origin:50% 120%;
+ animation:riffle .55s cubic-bezier(.4,0,.2,1) calc(var(--i) * 35ms) 2 alternate;transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .5s}
+.shuffle i:nth-child(odd){--s:-1}.shuffle i:nth-child(even){--s:1}
+@keyframes riffle{0%{transform:translateX(0) rotate(0)}50%{transform:translateX(calc(var(--s) * 70%)) rotate(calc(var(--s) * 6deg))}100%{transform:translateX(0) translateY(calc(var(--i) * -1px))}}
+.shuffle.spreadfan i{animation:none;transform:rotate(calc((var(--i) - 4) * 13deg)) translateY(-14%)}
+.shuffle.out i{opacity:0;transform:rotate(calc((var(--i) - 4) * 13deg)) translateY(-40%) scale(.9)}
+.slot.dealt{animation:dealin .45s cubic-bezier(.2,.8,.2,1) both}
+@keyframes dealin{from{transform:translate(var(--dx),var(--dy)) scale(.7) rotate(-8deg);opacity:.4}to{transform:none;opacity:1}}
+.slot.cross.dealt{animation-name:dealin}
+/* journal, coach */
+.jlist{display:grid;gap:12px}
+.jitem{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;padding:12px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel);text-decoration:none;color:var(--ink)}
+.jitem:hover{border-color:var(--gold)}.jitem.due{border-color:var(--red)}
+.jitem small{display:block;color:var(--mute);font-size:14px;margin:2px 0 6px}
+.jstrip{display:flex;gap:4px}.jstrip img{width:34px;aspect-ratio:7/12;object-fit:cover;border-radius:4px;border:1px solid #fff;box-shadow:0 3px 8px var(--shadow)}
+.rw{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.chipbtn.on{border-color:var(--gold);background:#fff1e3;font-weight:700}
+#modal .chips{margin-bottom:6px}
+@media(max-width:600px){.jstrip img:nth-child(n+5){display:none}}
+.form .chk input{width:20px;height:20px;min-height:0;flex:none;margin:0}.form .chk{flex-direction:row}

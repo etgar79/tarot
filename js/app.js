@@ -8,6 +8,7 @@ import { WORKER_URL, ETGAR_EMAIL, ETGAR_WHATSAPP } from './config.js';
 import { LESSONS, Q, MAJ_INTRO } from './lessons.js';
 import { coupleReport, isLoveQuestion } from './couple.js';
 import * as LR from './learn.js';
+import { renderShare, shareBlob } from './share.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -268,6 +269,7 @@ function renderInterpretation() {
    <h3>מה הלימוד אומר על הפתיחה</h3>${r.insights.map(i => `<div class="ins"><b>${esc(i.t)}</b>${esc(i.d)}</div>`).join('')}
    <h3>קלף אחר קלף</h3>${r.per.map(p => `<div class="pcard"><a href="#card-${p.card.id}"><img src="${p.card.img}" alt=""></a><div><b>${p.pos.n}. ${esc(p.pos.name)}</b> · <a href="#card-${p.card.id}">${esc(p.card.name)}</a><br><span class="mute">${esc(p.pos.desc || '')}</span><p style="margin:6px 0 0">${esc(p.main)}</p>${p.core ? `<p class="note">מהשיעור: "${esc(p.core)}"</p>` : (p.card.lessons.length ? '' : `<p class="note">תוכן משלים: ${esc((p.card.extra || '').split(/(?<=\.)\s/).slice(-2).join(' '))}</p>`)}${p.note ? `<p class="note">${esc(p.note)}</p>` : ''}</div></div>`).join('')}
    ${(() => { const P2 = loveOn() && state.partner ? profOf(personById(state.partner)) : null; if (!P || !P2) return ''; const hit = r.per.find(p => p.card.id === P2.sunSign.royal); return `<h3>♡ הזוג לפי האסטרולוגיה והנומרולוגיה</h3>${hit ? `<p class="ins"><b>קלף המזל של ${esc(P2.name || 'בן/בת הזוג')} הופיע</b>${esc(hit.card.name)} בעמדה "${esc(hit.pos.name)}": הקלף מדבר כאן על בן/בת הזוג עצמו/ה.</p>` : ''}${coupleHTML(P, P2)}`; })()}
+   <div class="row" style="margin-top:16px"><button class="btn solid" id="savej">${state.savedJ ? '✓ נשמר ביומן' : '📓 שמירה ליומן'}</button><button class="btn" id="sharei">📷 תמונה לשיתוף</button><span class="note" id="sharemsg"></span></div>
    <p class="note" style="margin-top:14px">כמו שנאמר בשיעור הראשון: הקלפים מספרים את העתיד עד הרמה שתת-המודע שלנו מחובר אליה. הם כלי להתבוננות, לא גזר דין.</p></div><div class="panel askpanel fadein" style="margin-top:16px"><h3>רוצה עין אנושית על הפריסה?</h3><p>אפשר לשלוח את השאלה והקלפים לאתגר ולקבל את הדעה שלו על הפתיחה.</p><button class="btn solid" id="askme2">✉ לבקש את דעתו של אתגר</button></div><div id="aiout"></div>`;
   $('#out').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -355,7 +357,80 @@ function checkQuestion(q) {
 function qcheckHTML(q) {
   const r = checkQuestion(q);
   const sp = r.rec && SPREADS.find(x => x.id === r.rec);
-  return r.tips.map(t => `<div class="qtip ${t.k}">${t.k === 'warn' ? '⚠' : t.k === 'ok' ? '✓' : 'ℹ'} ${esc(t.t)}</div>`).join('') + (sp && sp.id !== state.spread ? `<button class="btn" data-spread="${sp.id}" style="margin-top:8px">מומלץ: ${esc(sp.name)}</button>` : '');
+  const rw = rewrites(q);
+  return r.tips.map(t => `<div class="qtip ${t.k}">${t.k === 'warn' ? '⚠' : t.k === 'ok' ? '✓' : 'ℹ'} ${esc(t.t)}</div>`).join('') + (rw.length ? `<div class="rw"><small class="mute">ניסוח אחר:</small>${rw.map(x => `<button class="chipbtn" data-useq="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '') + `<div class="row" style="margin-top:8px">${sp && sp.id !== state.spread ? `<button class="btn" data-spread="${sp.id}">מומלץ: ${esc(sp.name)}</button>` : ''}<button class="btn ghost" id="coachbtn">✎ עזרה בניסוח</button></div>`;
+}
+
+/* ---------------- journal ---------------- */
+const journalList = () => store.get('journal', []);
+function saveJournal() {
+  const s = currentSpread(), P = getProfile();
+  const placed = s.positions.map(p => ({ pos: p, id: state.placed[p.n] }));
+  const r = interpret(s, placed, { profile: P, question: state.question });
+  const e = { id: 'j' + Date.now().toString(36), ts: Date.now(), spread: s.id, spreadName: s.name, question: state.question || '', words: state.words, placed: { ...state.placed },
+    pos: s.positions.filter(p => state.placed[p.n]).map(p => [p.n, p.name]), me: meId(), partner: loveOn() ? state.partner : null, summary: r.summary, note: '', outcome: '' };
+  const j = journalList(); j.unshift(e); store.set('journal', j); state.savedJ = e.id; return e.id;
+}
+function journal() {
+  const j = journalList(), MONTH = 30 * 864e5;
+  const strip = e => e.pos.slice(0, 8).map(([n]) => `<img src="${byId[e.placed[n]]?.img}" alt="" loading="lazy">`).join('');
+  return `<h1>יומן פריסות</h1><p class="mute text">כל פריסה שנשמרת נכנסת לכאן עם התאריך והשאלה. אחרי חודש כדאי לחזור ולכתוב מה התממש: ככה לומדים לקרוא.</p>
+  ${j.length ? `<div class="jlist">${j.map(e => { const p = personById(e.me); const old = !e.outcome && Date.now() - e.ts > MONTH;
+    return `<a class="jitem ${old ? 'due' : ''}" href="#journal-${e.id}"><div class="jstrip">${strip(e)}</div><div><b>${esc(e.question || 'פתיחה ללא שאלה')}</b><small>${new Date(e.ts).toLocaleDateString('he-IL')} · ${esc(e.spreadName)}${p ? ' · ' + esc(personLabel(p)) : ''}</small>${old ? '<span class="chip sup">הגיע הזמן לבדוק מה התממש</span>' : e.outcome ? '<span class="chip src">✓ נכתב מה התממש</span>' : ''}</div></a>`; }).join('')}</div>`
+    : `<div class="panel"><p>היומן ריק. אחרי פענוח של פריסה, הכפתור "שמירה ליומן" שומר אותה כאן.</p><a class="btn solid" href="#reading">לפרוס קלפים</a></div>`}`;
+}
+function journalEntry(id) {
+  const e = journalList().find(x => x.id === id); if (!e) return notFound();
+  const p = personById(e.me), q = e.partner && personById(e.partner);
+  return `<p class="mute"><a href="#journal">היומן</a> · ${new Date(e.ts).toLocaleDateString('he-IL', { dateStyle: 'full' })}</p><h1>${esc(e.question || 'פתיחה ללא שאלה')}</h1>
+  <p class="mute">${esc(e.spreadName)}${p ? ' · ' + esc(personLabel(p)) : ''}${q ? ' ♡ ' + esc(personLabel(q)) : ''}</p>
+  <div class="cardrow">${e.pos.map(([n, name]) => { const c = byId[e.placed[n]]; return c ? `<a class="mini" href="#card-${c.id}"><div class="frame"><img src="${c.img}" alt=""></div><span><b>${n}. ${esc(name)}</b><br>${esc(c.name)}</span></a>` : ''; }).join('')}</div>
+  <p class="ins" style="margin-top:18px"><b>תמונה כללית</b>${esc(e.summary)}</p>
+  <div class="panel form" style="margin-top:16px"><label for="jnote">מה הרגשתי / מה קראתי בפריסה</label><textarea id="jnote" data-jid="${e.id}" rows="3">${esc(e.note)}</textarea>
+   <label for="jout" style="margin-top:12px">מה התממש? (לכתוב אחרי כמה שבועות)</label><textarea id="jout" data-jid="${e.id}" rows="3">${esc(e.outcome)}</textarea><p class="note" id="jsaved">נשמר אוטומטית</p></div>
+  <div class="row" style="margin-top:16px"><button class="btn solid" data-jopen="${e.id}">לפתוח שוב בפריסה</button><button class="btn red" data-jdel="${e.id}">מחיקה</button></div>`;
+}
+function updateJournal(id, field, val) { const j = journalList(); const e = j.find(x => x.id === id); if (e) { e[field] = val; store.set('journal', j); } }
+
+/* ---------------- share image ---------------- */
+async function shareReading() {
+  const s = currentSpread(), P = getProfile(), msg = $('#sharemsg');
+  if (msg) msg.textContent = 'מכין תמונה…';
+  const items = s.positions.filter(p => state.placed[p.n]).map(p => { const c = byId[state.placed[p.n]]; return { img: c.img, name: c.name, pos: p.name }; });
+  const r = interpret(s, s.positions.map(p => ({ pos: p, id: state.placed[p.n] })), { profile: P });
+  try {
+    const blob = await renderShare({ spread: s.name, question: state.question, items, asker: P?.name || '', summary: r.summary });
+    const res = await shareBlob(blob, `tarot-${new Date().toISOString().slice(0, 10)}.png`);
+    if (msg) msg.textContent = res === 'downloaded' ? 'התמונה ירדה למכשיר' : res === 'shared' ? 'נשלח' : '';
+  } catch (err) { if (msg) msg.textContent = 'לא הצלחתי ליצור תמונה'; }
+}
+
+/* ---------------- question coach ---------------- */
+const TOPICS = [['love', 'זוגיות', 'הקשר שלי'], ['work', 'עבודה', 'העבודה שלי'], ['money', 'כסף', 'המצב הכלכלי שלי'], ['family', 'משפחה', 'היחסים במשפחה שלי'], ['self', 'אני עצמי', 'הדרך שלי כרגע'], ['spirit', 'רוחניות', 'הדרך הרוחנית שלי'], ['choice', 'החלטה', 'ההחלטה שעומדת בפניי']];
+const INTENTS = [['know', 'להבין מה קורה', x => `מה אני צריך/ה לדעת על ${x}?`, 'star'], ['why', 'להבין למה', x => `מה עומד בלב העניין של ${x}?`, 'star'], ['act', 'לדעת איך לפעול', x => `איך כדאי לי לפעול ב${x.startsWith('ה') ? x.slice(1) : x}?`, 'horseshoe'], ['decide', 'לקבל החלטה', x => `מה יעזור לי לבחור נכון לגבי ${x}?`, 'horseshoe'], ['grow', 'לראות לאן זה הולך', x => `לאן מוביל התהליך ב${x.startsWith('ה') ? x.slice(1) : x}, ומה התפקיד שלי בו?`, 'shem']];
+const coach = { topic: 'self', intent: 'know', x: '' };
+function coachQ() { const t = TOPICS.find(x => x[0] === coach.topic), i = INTENTS.find(x => x[0] === coach.intent); return { q: i[2](coach.x.trim() || t[2]), sp: i[3] }; }
+function coachHTML() {
+  const r = coachQ(), sp = SPREADS.find(x => x.id === r.sp);
+  return `<div class="row" style="justify-content:space-between"><h3 style="margin:0">עזרה בניסוח השאלה</h3><button class="btn ghost" data-close>סגור</button></div>
+   <p class="note">שלושה צעדים: על מה, מה רוצים לדעת, ובמילים שלך.</p>
+   <p><b>1. על מה השאלה?</b></p><div class="chips">${TOPICS.map(([k, t]) => `<button class="chipbtn ${k === coach.topic ? 'on' : ''}" data-ctopic="${k}">${t}</button>`).join('')}</div>
+   <p><b>2. מה רוצים לדעת?</b></p><div class="chips">${INTENTS.map(([k, t]) => `<button class="chipbtn ${k === coach.intent ? 'on' : ''}" data-cintent="${k}">${t}</button>`).join('')}</div>
+   <label class="fld"><b>3. במילים שלך (לא חובה)</b><input id="cx" value="${esc(coach.x)}" placeholder="למשל: המעבר לתל אביב, הקשר עם דנה, הפרויקט החדש"></label>
+   <div class="ins" id="cprev"><b>השאלה המוצעת</b><span style="font-size:20px">${esc(r.q)}</span><br><small class="mute">פריסה מתאימה: ${esc(sp.name)}</small></div>
+   <div class="row" style="margin-top:12px"><button class="btn solid" id="usecoach">להשתמש בשאלה</button></div>`;
+}
+function rewrites(q) {
+  q = (q || '').trim().replace(/[?؟]+$/, ''); if (!q) return [];
+  const w = q.split(/\s+/), first = w[0], rest = w.slice(1).join(' ');
+  const out = [];
+  const other = /(^|\s)(הוא|היא|חושב|חושבת|ירגיש|תרגיש|אוהב אותי|אוהבת אותי)(\s|$)/.test(q);
+  if (other) return ['מה מקומי בקשר הזה, ומה אני צריך/ה לראות בו?', 'מה אני מביא/ה לקשר הזה?', 'מה יעזור לי להרגיש בטוח/ה בקשר?'];
+  if ((first === 'האם' || first === 'האים') && rest) out.push(`מה אני צריך/ה לדעת על ${rest}?`, `מה יעזור לי בעניין של ${rest}?`);
+  if (first === 'מתי' && rest) out.push(`מה עליי לעשות כדי ש${rest}?`, `מה מעכב את ${rest}?`);
+  if ((first === 'למה' || first === 'מדוע') && rest) out.push(`מה עומד בלב העניין של ${rest}?`);
+  if (/(^|\s)(הוא|היא|חושב|חושבת|ירגיש|תרגיש|אוהב אותי|אוהבת אותי)(\s|$)/.test(q)) out.push('מה מקומי בקשר הזה, ומה אני צריך/ה לראות בו?', 'מה אני מביא/ה לקשר הזה?');
+  return [...new Set(out)].slice(0, 3);
 }
 
 /* ---------------- personal chart ---------------- */
@@ -429,7 +504,7 @@ const notFound = () => `<h1>לא נמצא</h1><p><a href="#home">חזרה לדף
 
 /* ---------------- modal ---------------- */
 // two-step delete without browser dialogs
-function confirmDel(btn) { if (btn.dataset.armed) return true; btn.dataset.armed = '1'; btn.textContent = 'בטוח? ללחוץ שוב'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = '✕'; } }, 3000); return false; }
+function confirmDel(btn) { if (btn.dataset.armed) return true; const orig = btn.textContent; btn.dataset.armed = '1'; btn.textContent = 'בטוח? ללחוץ שוב'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = orig; } }, 3000); return false; }
 function openModal(html) { const m = $('#modal'); m.innerHTML = `<div class="box" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; }
 function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 function pickCard(posN) {
@@ -484,6 +559,7 @@ function route() {
   else if (view === 'about') html = about();
   else if (view === 'quiz') html = quiz(arg);
   else if (view === 'study') html = LR.study();
+  else if (view === 'journal') html = arg ? journalEntry(arg) : journal();
   else if (view === 'pairs') html = LR.pairs();
   else if (view === 'search') html = LR.search(LR.searchState.q || decodeURIComponent(arg || ''));
   else html = home();
@@ -505,13 +581,13 @@ document.addEventListener('click', e => {
   const dn = e.target.closest('[data-done]'); if (dn) { toggleDone(dn.dataset.done); const y = scrollY; route(); scrollTo(0, y); return; }
   const lk = e.target.closest('[data-look],[data-lookstep],[data-lookoff]');
   if (lk) { if (lk.dataset.look) lookStep(lk.dataset.look, 0, true); else if (lk.dataset.lookstep) lookStep(state.look.id, +lk.dataset.lookstep, false); else lookOff(lk.textContent.includes('שיעור')); return; }
-  const t = e.target.closest('[data-tab],[data-filter],[data-spread],[data-pos],[data-pick],[data-unpick],[data-close],[data-ans],[data-delp],[data-me],#addp,#nextq,#draw,#clear,#go,#ai,#mkwords,#savep');
+  const t = e.target.closest('[data-tab],[data-filter],[data-spread],[data-pos],[data-pick],[data-unpick],[data-close],[data-ans],[data-delp],[data-me],[data-jopen],[data-jdel],[data-useq],[data-ctopic],[data-cintent],#addp,#savej,#sharei,#coachbtn,#usecoach,#nextq,#draw,#clear,#go,#ai,#mkwords,#savep');
   if (!t) { if (e.target.id === 'modal') closeModal(); return; }
   if (t.dataset.tab) { state.tab = t.dataset.tab; const y = scrollY; route(); scrollTo(0, y); return; }
   if (t.dataset.filter) { state.filter = t.dataset.filter; route(); return; }
   if (t.dataset.spread) { state.spread = t.dataset.spread; state.placed = {}; history.replaceState(null, '', '#reading-' + t.dataset.spread); route(); return; }
   if (t.dataset.pos) { pickCard(+t.dataset.pos); return; }
-  if (t.dataset.pick) { state.placed[state.pickPos] = t.dataset.pick; closeModal(); route(); return; }
+  if (t.dataset.pick) { state.savedJ = null; state.placed[state.pickPos] = t.dataset.pick; closeModal(); route(); return; }
   if (t.dataset.unpick) { delete state.placed[+t.dataset.unpick]; closeModal(); route(); return; }
   if ('close' in t.dataset) { closeModal(); return; }
   if (t.dataset.ans) {
@@ -526,17 +602,34 @@ document.addEventListener('click', e => {
     const sigId = s.significator ? getProfile()?.sunSign?.royal : null; if (sigId) used.add(sigId);
     const deck = CARDS.map(c => c.id).filter(i => !used.has(i)).sort(() => Math.random() - .5);
     const empty = s.positions.filter(p => !state.placed[p.n]);
+    state.savedJ = null; state.question = $('#qq')?.value || state.question;
     route();
-    empty.forEach((p, i) => setTimeout(() => {
+    const board = $('#board'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const deal = () => empty.forEach((p, i) => setTimeout(() => {
       state.placed[p.n] = deck[i];
       const el = document.querySelector(`[data-pos="${p.n}"]`); if (!el) return;
+      if (board && !still) { const b = board.getBoundingClientRect(), r = el.getBoundingClientRect(); el.style.setProperty('--dx', (b.left + b.width / 2 - r.left - r.width / 2) + 'px'); el.style.setProperty('--dy', (b.top + b.height / 2 - r.top - r.height / 2) + 'px'); el.classList.add('dealt'); }
       const c = byId[deck[i]]; el.querySelector('.face').innerHTML = `<img src="${c.img}" alt="${esc(c.name)}">`; el.querySelector('.num').textContent = '';
-      el.classList.add('filled');
-      if (i === empty.length - 1) setTimeout(route, 900);
-    }, 140 * i));
+      setTimeout(() => el.classList.add('filled'), still ? 0 : 380);
+      if (i === empty.length - 1) setTimeout(route, 1300);
+    }, (still ? 60 : 150) * i));
+    if (still || !board || !empty.length) { deal(); return; }
+    const ov = document.createElement('div'); ov.className = 'shuffle'; ov.setAttribute('aria-hidden', 'true');
+    ov.innerHTML = Array.from({ length: 9 }, (_, i) => `<i style="--i:${i}"></i>`).join('');
+    board.appendChild(ov);
+    setTimeout(() => ov.classList.add('spreadfan'), 1150);
+    setTimeout(() => { ov.classList.add('out'); deal(); setTimeout(() => ov.remove(), 600); }, 2000);
     return;
   }
   if (t.id === 'nextq') { route(); return; }
+  if (t.id === 'savej') { if (!state.savedJ) saveJournal(); t.textContent = '✓ נשמר ביומן'; t.insertAdjacentHTML('afterend', ' <a class="btn ghost" href="#journal">ליומן</a>'); return; }
+  if (t.id === 'sharei') { shareReading(); return; }
+  if (t.dataset.jopen) { const e = journalList().find(x => x.id === t.dataset.jopen); if (e) { state.spread = e.spread; state.placed = { ...e.placed }; state.question = e.question; state.words = e.words || []; if (e.me) store.set('me', e.me); state.partner = e.partner; state.love = !!e.partner; state.savedJ = e.id; location.hash = '#reading-' + e.spread; setTimeout(() => { route(); renderInterpretation(); }, 50); } return; }
+  if (t.dataset.jdel) { if (confirmDel(t)) { store.set('journal', journalList().filter(x => x.id !== t.dataset.jdel)); location.hash = '#journal'; } return; }
+  if (t.dataset.useq) { state.question = t.dataset.useq; const y = scrollY; route(); scrollTo(0, y); return; }
+  if (t.id === 'coachbtn') { state.question = $('#qq')?.value || state.question; openModal(coachHTML()); return; }
+  if (t.dataset.ctopic || t.dataset.cintent) { if (t.dataset.ctopic) coach.topic = t.dataset.ctopic; else coach.intent = t.dataset.cintent; $('#modal .box').innerHTML = coachHTML(); return; }
+  if (t.id === 'usecoach') { const r = coachQ(); state.question = r.q; state.spread = r.sp; state.placed = {}; closeModal(); history.replaceState(null, '', '#reading-' + r.sp); route(); return; }
   if (t.id === 'savep') {
     const o = { name: $('#nn').value.trim(), date: $('#nd').value, time: $('#nt').value, city: $('#nc').value };
     if (!o.date) { $('#nd').focus(); return; }
@@ -547,7 +640,7 @@ document.addEventListener('click', e => {
   if (t.dataset.me) { store.set('me', t.dataset.me); if (state.partner === t.dataset.me) state.partner = null; route(); return; }
   if (t.id === 'addp') { personModal('cwho'); return; }
   if (t.dataset.delp) { if (confirmDel(t)) { removePerson(t.dataset.delp); route(); } return; }
-  if (t.id === 'clear') { state.placed = {}; route(); return; }
+  if (t.id === 'clear') { state.placed = {}; state.savedJ = null; route(); return; }
   if (t.id === 'go') { state.question = $('#qq')?.value || ''; renderInterpretation(); return; }
   if (t.id === 'ai') { state.question = $('#qq')?.value || ''; aiReading(); return; }
   if (t.id === 'mkwords') { state.wq = $('#wq').value; state.words = state.wq.split(/\s+/).filter(Boolean).slice(0, 6); state.placed = {}; route(); return; }
@@ -569,7 +662,7 @@ document.addEventListener('change', e => {
   if (id === 'lovechk') { state.love = e.target.checked; state.question = $('#qq')?.value || state.question; route(); }
   if (id === 'photo' && e.target.files[0]) recognize(e.target.files[0]);
 });
-document.addEventListener('input', e => { if (e.target.id === 'askt' || e.target.id === 'askn') { const p = $('#askpre'); if (p) p.textContent = spreadText($('#askt').value.trim(), $('#askn').value.trim()); return; } if (e.target.id === 'qq') { const was = loveOn(); state.question = e.target.value; if (was !== loveOn()) { const pos = e.target.selectionStart, y = scrollY; route(); scrollTo(0, y); const q = $('#qq'); q.focus(); q.setSelectionRange(pos, pos); return; } const c = $('#qcheck'); if (c) c.innerHTML = qcheckHTML(state.question); return; } if (e.target.id === 'sq') { LR.searchState.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#sq'); q.focus(); q.setSelectionRange(pos, pos); return; } if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
+document.addEventListener('input', e => { if (e.target.id === 'cx') { coach.x = e.target.value; const r = coachQ(), sp = SPREADS.find(x => x.id === r.sp); $('#cprev').innerHTML = `<b>השאלה המוצעת</b><span style="font-size:20px">${esc(r.q)}</span><br><small class="mute">פריסה מתאימה: ${esc(sp.name)}</small>`; return; } if (e.target.dataset.jid) { updateJournal(e.target.dataset.jid, e.target.id === 'jnote' ? 'note' : 'outcome', e.target.value); return; } if (e.target.id === 'askt' || e.target.id === 'askn') { const p = $('#askpre'); if (p) p.textContent = spreadText($('#askt').value.trim(), $('#askn').value.trim()); return; } if (e.target.id === 'qq') { const was = loveOn(); state.question = e.target.value; if (was !== loveOn()) { const pos = e.target.selectionStart, y = scrollY; route(); scrollTo(0, y); const q = $('#qq'); q.focus(); q.setSelectionRange(pos, pos); return; } const c = $('#qcheck'); if (c) c.innerHTML = qcheckHTML(state.question); return; } if (e.target.id === 'sq') { LR.searchState.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#sq'); q.focus(); q.setSelectionRange(pos, pos); return; } if (e.target.id === 'q') { state.q = e.target.value; const pos = e.target.selectionStart; route(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 addEventListener('hashchange', () => { state.tab = 'lesson'; route(); scrollTo(0, 0); $('#app').focus({ preventScroll: true }); });
 sky($('#sky'));
